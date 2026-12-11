@@ -1,3 +1,5 @@
+// Lists one invalid case for each rule.
+
 // One invalid case per rule, so a preset's rule count shows in the findings.
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
