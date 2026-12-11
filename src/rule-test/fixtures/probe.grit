@@ -1,0 +1,3 @@
+`debugger` as $d where {
+  register_diagnostic(span=$d, message="aislop/probe: debugger statement. Remove it.")
+}

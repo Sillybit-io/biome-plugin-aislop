@@ -1,0 +1,28 @@
+`throw new Error($msg)` as $throw where {
+  $msg <: or {
+    r"(?is).*\b(?:not (?:yet )?implemented|implement me)\b.*",
+    r"(?is)[\"'\x60]\s*todo\s*[.!]?\s*[\"'\x60]",
+    r"(?is)[\"'\x60]\s*todo\s*:.*"
+  },
+  not $msg <: r"(?is).*\b(?:subclass|overrid|abstract|platform|unsupported).*",
+  not $throw <: within or {
+    JsClassDeclaration(),
+    JsClassExportDefaultDeclaration()
+  } as $class where { $class <: r"(?s)[^{]*\babstract\s+class\b.*" },
+  not $throw <: within or {
+    `function $name($args) { $body }`,
+    JsFunctionDeclaration(id=$name),
+    JsClassDeclaration(id=$name),
+    JsVariableDeclarator(id=$name),
+    JsMethodClassMember(name=$name),
+    JsMethodObjectMember(name=$name),
+    JsPropertyClassMember(name=$name),
+    JsPropertyObjectMember(name=$name)
+  } where {
+    $name <: or {
+      r"(?i)(?:noop|mock|fake|stub|dummy).*",
+      r".*(?:Fake|Mock).*"
+    }
+  },
+  register_diagnostic(span=$throw, message="aislop/noNotImplementedStub: this function throws a not-implemented error instead of doing its job. Write the implementation, or remove the function until it is needed.", severity="error")
+}

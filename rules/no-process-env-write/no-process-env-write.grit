@@ -1,0 +1,22 @@
+or {
+  JsAssignmentExpression(left=$target) as $write where {
+    $target <: or {
+      JsStaticMemberAssignment(object=`process.env`),
+      JsComputedMemberAssignment(object=`process.env`)
+    },
+    $write <: r"(?s)process\s*\.\s*env\s*(?:\.\s*[\w$]+|\[.*?\])\s*(?:=|\|\|=|\?\?=|&&=)[^=].*"
+  },
+  JsUnaryExpression(argument=$target) as $write where {
+    $write <: r"(?s)delete\s.*",
+    $target <: or {
+      JsStaticMemberExpression(object=`process.env`),
+      JsComputedMemberExpression(object=`process.env`)
+    }
+  },
+  `Object.assign(process.env, $...)` as $write
+} where {
+  not $write <: within JsCallExpression(callee=$hook) where {
+    $hook <: r"(?:beforeAll|beforeEach|afterAll|afterEach)"
+  },
+  register_diagnostic(span=$write, message="aislop/noProcessEnvWrite: this code changes process.env at runtime, so other code reads a value that no config set. Pass the value as an argument or read it from config.", severity="warn")
+}

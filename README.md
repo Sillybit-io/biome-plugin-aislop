@@ -1,0 +1,151 @@
+# biome-plugin-aislop
+
+Biome plugin rules that catch common AI slop in JavaScript and TypeScript: comments that narrate a
+change, chat assistant leftovers, comments that stand in for missing code, not-implemented stubs,
+placeholder values, tests that always pass, catch blocks that drop the error or report success,
+vague error messages, and unchecked fetch responses.
+
+The package is a Biome plugin package: a `biome-manifest.json` with its rules and two presets,
+`recommended` and `strict`. It has no CLI, no config file and no build step. You run it with plain
+`biome lint`. The rules read only the syntax tree Biome gives them. They use no network, no LLM and
+no telemetry, and they write nothing.
+
+## Install
+
+The rules are tested with Biome 2.6.10. Biome's JavaScript plugin API is a Developer Preview that
+can change in patch releases, so pin both packages exactly:
+
+```sh
+bun add --dev --exact @biomejs/biome@2.6.10 biome-plugin-aislop@<version>
+```
+
+With pnpm: `pnpm add --save-dev --save-exact @biomejs/biome@2.6.10 biome-plugin-aislop@<version>`.
+
+## Use
+
+Add a preset to `plugins` in your `biome.json`:
+
+```json
+{
+  "plugins": ["biome-plugin-aislop/presets/recommended"]
+}
+```
+
+Use `biome-plugin-aislop/presets/strict` for every rule.
+
+Lint the whole project:
+
+```sh
+biome lint
+```
+
+Lint only the files changed since your default branch, with Biome's own `--changed`:
+
+```sh
+biome lint --changed
+```
+
+`--changed` picks whole files, not changed lines. A finding on an old line of a file you touched
+shows too. Biome reads committed changes only, so commit first, or pass `--since=<ref>`.
+
+To see only these rules, add `--only=plugin`.
+
+### Silence one finding
+
+Put a `biome-ignore` comment above the line, with the rule name and a reason:
+
+```ts
+// biome-ignore lint/plugin/biome-plugin-aislop/noPlaceholderValue: sample value in the docs
+export const token = "replace-me"
+```
+
+`biome inspect plugins` prints the rule names Biome uses.
+
+## Rules
+
+Every message starts with `aislop/<rule>:` and ends with a one-line fix. The preset column names the
+smallest preset that holds the rule; `strict` holds every rule.
+
+| Rule | Preset | Severity | Risk | What it reports | False-positive guard |
+| --- | --- | --- | --- | --- | --- |
+| `noChangeNarration` | recommended | warning | 🟡 | A comment that starts with a change verb (Added, Updated, Fixed, Removed, ...) or with "Now uses", "New:" or "Previously". | Skips JSDoc blocks and the wrapped lines of a comment. The verb must end the comment or come before "to", an article or an object word, so `// Removed items stay in the trash` passes. |
+| `noAssistantLeftover` | recommended | error | 🟢 | A comment that holds a chat assistant phrase: a reply opener, a sign-off, a refusal or an apology addressed to the reader. | Reads comments only, never string literals, and skips quoted text inside a comment. |
+| `noElidedCode` | recommended | error | 🟢 | A comment that stands in for code: "... rest of the code", "existing code here", "implement this", "fill in", "same as above", or only dots. | The placeholder must open the comment and end it, so `// see the rest of the docs` passes. Skips JSDoc examples. |
+| `noNotImplementedStub` | recommended | error | 🟢 | `throw new Error(...)` whose message says not implemented, implement me or TODO. | Skips members of abstract classes, messages that name a subclass or an override, and functions named `noop*`, `mock*`, `fake*`, `stub*` or `dummy*`. |
+| `noSilentCatch` | strict | warning | 🟡 | A catch that logs a message but never reads the error and does not rethrow. | Skips empty catches (Biome's own rule), rethrows, errors passed on, `_` bindings, `process.exit` and debug or info logs. A deliberate fallback with a warning still reports. |
+| `noPlaceholderValue` | recommended | warning | 🟢 | A string that is a placeholder: `YOUR_API_KEY`, `your-api-key-here`, `<your token>`, `changeme`, `replace-me`, `xxx`, an `example.com` URL or a `/path/to/` path. | Matches the whole string only, so `"your account"` passes. Skips `placeholder`, `example`, `hint`, `label` and `description` values. |
+| `noTautologicalAssertion` | recommended | error | 🟢 | `expect(x).toBe(x)`, `toEqual` or `toStrictEqual` with the same literal on both sides. | Literals only, so `expect(a).toBe(1)` passes. |
+| `noDoubleAssertion` | strict | warning | 🟡 | `x as unknown as T` and `x as any as T`. | Single assertions, `as const`, and object, array and function sources pass. A generic helper that widens a type on purpose still reports. |
+| `noBannerComment` | strict | information | 🟢 | A decorative comment made of separator runs (`====`, `----`, `****`, ...), or text wrapped in them. | Skips the leading `*` of JSDoc lines and a separator under a heading line; `// a - b` passes. |
+| `noEmojiInComment` | strict | information | 🟢 | An emoji in a comment. | Ignores ©, ®, ™ and ⚠, and emoji inside quotes. |
+| `noUntrackedTodo` | strict | information | 🟢 | `TODO`, `FIXME`, `HACK` or `XXX` that names no issue. | Passes with an issue key (`ABC-12`), a `#123` reference or a URL. Skips `XXX-` formats and file names such as `TODO.md`. |
+| `noAiAttribution` | recommended | warning | 🟢 | A comment that credits a named AI tool or vendor with the code, calls the code AI-made, or is a co-author line that names one. | Reads comments only. Skips comments that say example, fixture or test case. |
+| `noStepComment` | recommended | information | 🟡 | A comment that starts `Step <n>` followed by `:`, `.` or `-`. | Skips JSDoc blocks. |
+| `noHedgingComment` | strict | information | 🟡 | A comment that hedges about the code: "should work", "hopefully", "not sure if", "might not be the best", "probably not the right". | "should work around" passes. A plain statement of intent with "should work" still reports. |
+| `noNarratorComment` | strict | information | 🟡 | A `//` or `/*` comment that starts "This function", "This class", "This hook" and the like, followed by a verb such as handles, returns or is used to. | Skips `/**` blocks. A comment that goes on to explain why still reports. |
+| `noFillerJsDoc` | recommended | information | 🟡 | In a `/**` block: an `@param` whose text only repeats its name, an `@returns` of only "the result", "the value" or "the data", or a first line that starts "This function is used to". | An `@param` with any word beyond its name and "the" or "a" passes. |
+| `noCommentedOutCode` | strict | information | 🟡 | Four or more stacked `//` lines that read as code. | Skips a run whose first line ends in `:`, and JSDoc examples. A usage example under a plain heading still reports. |
+| `noRestatingComment` | strict | information | 🔴 | A short `//` comment that starts with a plain action verb and only repeats the names in the next statement, such as `// Increment counter` above `counter++`. | Skips wrapped lines and comments with because, since, if, when, unless, only, must, should, avoid or ensure. A label above a group of lines still reports. |
+| `noVagueErrorMessage` | recommended | warning | 🟢 | `throw new XError("...")` or `Promise.reject(new XError("..."))` whose whole message is generic, such as "Something went wrong", "Unknown error", "Operation failed" or "Oops". | The whole message must match, so `"Failed to parse config"` passes. |
+| `noGenericName` | recommended | information | 🟡 | A binding named `data`, `temp`, `tmp`, `result`, `value`, `item`, `obj`, `arr`, `str`, `num` or `val` plus digits, or `helper`, `util`, `handler`, `handle`, `process`, `do`, `execute` or `perform` plus digits. | Needs the digits, so `data`, `result` and `sha256` pass. |
+| `noCatchReportsSuccess` | recommended | warning | 🟡 | A catch with no `throw` that never reads its error and returns `true`, or an object with `success: true`, `ok: true`, or `status` set to `"ok"` or `"success"`. | A catch that reads its error or rethrows passes. |
+| `noUncheckedFetchResponse` | strict | warning | 🔴 | In one function, a global `fetch` response read with `.json()`, `.text()`, `.blob()` or `.arrayBuffer()` while the function reads no `.ok` or `.status`. | Any `.ok` or `.status` read in the same function passes. A helper that checks the status in another function still reports. |
+| `noDatedHistoryComment` | recommended | information | 🟡 | A comment that holds an ISO date (`YYYY-MM-DD`) next to an event or decision word: CI, production, incident, outage, decision, broke, failed, regression and the like. | A date alone passes. Skips copyright and license lines, `@since` and `@deprecated` tags, and dates inside URLs or quotes. |
+| `noValueHistoryInComment` | recommended | information | 🟡 | A comment that records an earlier value or version: "was" before a number or quoted value, "(was ...)", "used to be", "changed from ... to", "previously" before a value, or a version followed by did, checked, returned or sent. | "was" before a word passes, so `// the token was validated above` passes. |
+| `noFallbackInAssertion` | recommended | warning | 🟡 | A `??` fallback, or a ternary with a literal arm, inside an `expect(...)` assertion: the `expect` argument or the matcher argument of the same chain. | The only rule that looks at `??`. Fallbacks in test setup, in helpers and in `const` lines before `expect` pass. |
+| `noFilePathInComment` | recommended | information | 🟡 | A comment that names a source file by a relative path with an extension (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.json`), or a backticked file name with one of those extensions. | Skips `@see` and `{@link}` tags, URLs, `/// <reference>` directives, tool directives, JSDoc examples and package names such as `@scope/pkg`. |
+| `noConstantAlias` | recommended | information | 🟡 | A `const` whose name and value are both SCREAMING_CASE identifiers, so it only renames another constant. | Member access, calls, other expressions, destructuring and lower-case names pass. |
+| `noProcessEnvWrite` | recommended | warning | 🟡 | A runtime write to `process.env`: `=`, `\|\|=`, `??=` or `&&=` on a key, `delete process.env.X`, or `Object.assign(process.env, ...)`. | Reads pass. Skips writes inside `beforeAll`, `beforeEach`, `afterAll` and `afterEach` callbacks. |
+| `noShoutingComment` | strict | information | 🔴 | A comment that stresses a word in capitals, such as NOT, NEVER, ALWAYS, ONLY, MUST or IMPORTANT. | Acronyms, TODO, FIXME, HACK, XXX, NOTE, constant names, quoted words and JSDoc examples pass. A generated-file header or an SQL term such as NOT NULL still reports. |
+| `noHandRolledEnvParser` | strict | information | 🔴 | In one function, a `readFileSync` or `Bun.file(...).text()` read of a `.env` path, split into lines and written to `process.env` or a key-value map. The runtime already loads `.env` files. | Other files and `.env.example` pass. A loader the project needs on purpose still reports. |
+| `noLongCommentWall` | strict | information | 🔴 | A run of five or more stacked `//` lines, reported once on its first line. | Skips a header at the top of the file, `/**` blocks and commented-out code. A long note on a real trap still reports. |
+
+Risk is the chance of a false positive:
+
+- 🟢 low: the rule matches a narrow shape; false positives are rare.
+- 🟡 medium: some ordinary code can trip it. A rule with a known false positive in its fixtures is at least 🟡.
+- 🔴 high: expect false positives. A 🔴 rule, and every rule with a known false positive, ships in `strict` only.
+
+Each rule has an invalid fixture and a valid fixture with its known false positives, run through the
+real Biome binary.
+
+What the package does not do, on purpose: no score or badge, no auto-fixes, no baseline file, no
+languages other than JavaScript and TypeScript, and no rule that repeats a Biome, knip or jscpd
+check.
+
+## Dogfood
+
+The rules were run on recent changes of a private TypeScript project. Counts and verdicts are in
+[docs/dogfood/first-run.md](docs/dogfood/first-run.md).
+
+## Development
+
+Install the reviewed lock without running install scripts, then run the checks:
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+bun run typecheck
+bun run lint
+bun run slop
+bun test
+bun run knip
+bun run dup
+bun run check
+```
+
+`bun run slop` runs every rule on the package's own code, fixtures left out, and fails on any
+finding. `bun run check` runs the six checks in order. Every dependency is pinned exactly and
+reviewed in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+
+## License
+
+© Sillybit. Licensed under CC BY-ND 4.0 (Creative Commons Attribution-NoDerivatives 4.0
+International). The full text is in [LICENSE](LICENSE); the limits are in [NOTICE](NOTICE).
+
+Read this before you use it:
+
+- The source is public, but CC BY-ND 4.0 bans sharing modified versions. You may use and copy the
+  package as it is, with attribution. You may not publish a changed copy, a fork with changes, or a
+  pull request that carries changes, without written approval from Sillybit.
+- CC BY-ND 4.0 is not an OSI-approved open-source license. Treat this package as source-available.
+- Creative Commons advises against using its licenses for software.

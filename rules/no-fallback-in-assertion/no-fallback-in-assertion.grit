@@ -1,0 +1,37 @@
+JsCallExpression(callee=$callee, arguments=$args) where {
+  or {
+    $callee <: `expect`,
+    $callee <: JsStaticMemberExpression(object=$chain) where {
+      or {
+        $chain <: `expect($_)`,
+        $chain <: JsStaticMemberExpression(object=`expect($_)`),
+        $chain <: JsStaticMemberExpression(object=JsStaticMemberExpression(object=`expect($_)`))
+      }
+    }
+  },
+  $args <: contains or {
+    `$_ ?? $_`,
+    JsConditionalExpression(consequent=$then, alternate=$else) where {
+      or {
+        $then <: or {
+          JsStringLiteralExpression(),
+          JsNumberLiteralExpression(),
+          JsBooleanLiteralExpression(),
+          JsNullLiteralExpression(),
+          JsBigintLiteralExpression()
+        },
+        $else <: or {
+          JsStringLiteralExpression(),
+          JsNumberLiteralExpression(),
+          JsBooleanLiteralExpression(),
+          JsNullLiteralExpression(),
+          JsBigintLiteralExpression()
+        }
+      }
+    }
+  } as $fallback until or {
+    JsArrowFunctionExpression(),
+    JsFunctionExpression()
+  },
+  register_diagnostic(span=$fallback, message="aislop/noFallbackInAssertion: this assertion uses a fallback value, so it can pass on the fallback instead of the real value. Assert on the value itself, and test the missing case on its own.", severity="warn")
+}

@@ -1,0 +1,12 @@
+`expect($a).$matcher($b)` as $call where {
+  $matcher <: r"^(?:toBe|toEqual|toStrictEqual)\b",
+  or {
+    $a <: JsStringLiteralExpression(),
+    $a <: JsNumberLiteralExpression(),
+    $a <: JsBooleanLiteralExpression(),
+    $a <: JsNullLiteralExpression(),
+    $a <: JsBigintLiteralExpression()
+  },
+  $b <: $a,
+  register_diagnostic(span=$call, message="aislop/noTautologicalAssertion: this assertion compares a literal with itself, so it always passes. Assert on a value the code under test returns.", severity="error")
+}

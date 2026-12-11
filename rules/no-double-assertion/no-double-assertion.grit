@@ -1,0 +1,18 @@
+or {
+  `$x as unknown as $t`,
+  `$x as any as $t`
+} as $cast where {
+  not $x <: or {
+    JsObjectExpression(),
+    JsArrayExpression(),
+    JsFunctionExpression(),
+    JsArrowFunctionExpression(),
+    JsParenthesizedExpression(expression=or {
+      JsObjectExpression(),
+      JsArrayExpression(),
+      JsFunctionExpression(),
+      JsArrowFunctionExpression()
+    })
+  },
+  register_diagnostic(span=$cast, message="aislop/noDoubleAssertion: this double type assertion hides a type error. Fix the types, or narrow the value with a type guard.", severity="warn")
+}

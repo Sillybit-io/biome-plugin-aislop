@@ -1,0 +1,26 @@
+// 25 debugger statements for the probe rule.
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger
+debugger

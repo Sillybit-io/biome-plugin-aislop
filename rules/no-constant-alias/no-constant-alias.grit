@@ -1,0 +1,10 @@
+JsVariableDeclaration(declarators=$declarators) as $declaration where {
+  $declaration <: r"(?s)const\s.*",
+  $declarators <: some bubble JsVariableDeclarator(id=$name, initializer=JsInitializerClause(expression=$value)) as $alias where {
+    $name <: JsIdentifierBinding(),
+    $name <: r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*",
+    $value <: JsIdentifierExpression(),
+    $value <: r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*",
+    register_diagnostic(span=$alias, message="aislop/noConstantAlias: this constant only renames another constant. Use the original name, or give this one its own value.", severity="info")
+  }
+}

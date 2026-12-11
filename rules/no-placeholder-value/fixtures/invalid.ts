@@ -1,0 +1,14 @@
+export const apiKey = "YOUR_API_KEY"
+export const token = 'your-api-key-here'
+export const header = "<your token>"
+export const password = "changeme"
+export const secret = "replace-me"
+export const id = "xxx"
+export const endpoint = "https://api.example.com/v1"
+export const configPath = "/path/to/your/config"
+export const site = "https://example.com"
+export const callback = "https://your-domain.com/auth/callback"
+export const service = "http://your.service.com"
+export const keyFile = "path/to/your/key.pem"
+export const config = { url: "https://api.example.com/v1" }
+export const firstArg = new URL("https://example.com/login")

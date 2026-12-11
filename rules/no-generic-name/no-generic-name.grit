@@ -1,0 +1,7 @@
+JsIdentifierBinding() as $name where {
+  $name <: or {
+    r"(?:data|temp|tmp|result|value|item|obj|arr|str|num|val)[0-9]+",
+    r"(?i)(?:helper|util|handler|handle|process|do|execute|perform)_?[0-9]+"
+  },
+  register_diagnostic(span=$name, message="aislop/noGenericName: this name says nothing but a number. Name what the value holds or what the function does.", severity="info")
+}

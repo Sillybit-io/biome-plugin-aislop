@@ -1,0 +1,9 @@
+or {
+  `throw new $error($msg)`,
+  `Promise.reject(new $error($msg))`
+} as $site where {
+  $error <: r"(?:.*\.)?[A-Za-z0-9_$]*Error",
+  $msg <: JsStringLiteralExpression(),
+  $msg <: r"(?i)[\"'](?:something went wrong|an error occurred|unknown error|internal error|unexpected error|operation failed|error|failed|failure|oops|whoops)[.!]?[\"']",
+  register_diagnostic(span=$msg, message="aislop/noVagueErrorMessage: this error message says nothing about what failed. Name the action and the value that failed, such as \"Failed to parse config: missing name\".", severity="warn")
+}
