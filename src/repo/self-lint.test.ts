@@ -1,4 +1,3 @@
-// Checks that the repo's Biome config loads every manifest rule and that the slop script fails on any finding.
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"

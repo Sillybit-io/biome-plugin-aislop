@@ -1,4 +1,3 @@
-// Reports comments that hedge about whether the code works instead of saying what it does.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {
   type CommentPiece,

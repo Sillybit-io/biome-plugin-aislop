@@ -1,4 +1,3 @@
-// Reports JSDoc blocks whose text only repeats the names they document.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import { commentText, forEachComment, withoutJsDocExamples } from "../shared/comments.ts"
 

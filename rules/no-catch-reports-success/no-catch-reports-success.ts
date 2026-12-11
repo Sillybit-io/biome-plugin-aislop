@@ -1,4 +1,3 @@
-// Reports catch clauses that swallow the error and return a success value.
 import {
   type AnyJsExpression,
   ast,

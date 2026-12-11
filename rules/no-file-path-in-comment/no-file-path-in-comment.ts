@@ -1,4 +1,3 @@
-// Reports comments that name a source file, a pointer that goes stale when files move.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {
   type CommentPiece,

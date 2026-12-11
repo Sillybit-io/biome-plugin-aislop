@@ -1,4 +1,3 @@
-// Reports a wall of five or more stacked `//` lines, once, at its first line.
 import type { JsAstNode, TriviaPiece } from "@biomejs/runtime/plugin"
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {

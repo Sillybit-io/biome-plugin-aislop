@@ -1,4 +1,3 @@
-// Reports a global fetch whose response body is read in a function that never checks .ok or .status.
 import {
   type AnyJsAstNode,
   type AnyJsExpression,

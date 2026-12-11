@@ -1,4 +1,3 @@
-// Reports stacks of `//` lines that read as code someone commented out.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {
   type CommentPiece,

@@ -1,4 +1,3 @@
-// Reports catch clauses that log a message but drop the caught error and carry on.
 import {
   type AnyJsExpression,
   ast,

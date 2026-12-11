@@ -1,4 +1,3 @@
-// Reports decorative banner comments made of separator runs.
 import { ast, defineRule, registerDiagnostic, type TriviaPiece } from "@biomejs/runtime/plugin"
 import { forEachComment, isContinuationLine } from "../shared/comments.ts"
 

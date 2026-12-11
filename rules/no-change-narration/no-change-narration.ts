@@ -1,4 +1,3 @@
-// Reports comments that narrate an edit instead of describing the code as it is.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import { commentText, forEachComment, isContinuationLine } from "../shared/comments.ts"
 

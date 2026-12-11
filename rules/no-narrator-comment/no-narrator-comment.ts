@@ -1,4 +1,3 @@
-// Reports comments that open by narrating what "this function" or "this class" does.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {
   commentText,

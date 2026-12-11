@@ -1,4 +1,3 @@
-// Repo-only check: runs every aislop rule on this package's own code and fails on any finding.
 import { resolve } from "node:path"
 
 type RdjsonDiagnostic = {

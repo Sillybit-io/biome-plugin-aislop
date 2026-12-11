@@ -1,4 +1,3 @@
-// Reports short `//` comments that only repeat, verb first, the names in the statement below.
 import {
   type AnyJsAstNode,
   ast,

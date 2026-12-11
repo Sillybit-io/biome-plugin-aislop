@@ -1,4 +1,3 @@
-// Test-only helper: lints one fixture file with the real Biome binary and one plugin.
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join, resolve } from "node:path"

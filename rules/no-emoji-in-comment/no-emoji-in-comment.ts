@@ -1,4 +1,3 @@
-// Reports emoji in comments.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import { forEachComment, withoutQuotes } from "../shared/comments.ts"
 
