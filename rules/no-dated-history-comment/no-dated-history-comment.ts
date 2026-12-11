@@ -1,4 +1,3 @@
-// Reports comments that log what happened on a date, which belongs in the commit history.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {
   commentText,

@@ -1,4 +1,3 @@
-// Reports a function that reads a .env file, splits it into lines and fills process.env or a map.
 import {
   type AnyJsAstNode,
   type AnyJsExpression,

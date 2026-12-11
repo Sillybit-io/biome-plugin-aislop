@@ -1,4 +1,3 @@
-// Reports comments that credit an AI tool with writing the code.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {
   commentText,

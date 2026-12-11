@@ -1,4 +1,3 @@
-// Reports comments that stand in for code that was never written.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import { commentText, forEachComment, withoutJsDocExamples } from "../shared/comments.ts"
 

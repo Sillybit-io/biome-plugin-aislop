@@ -1,4 +1,3 @@
-// Reports to-do markers that name no issue.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import { forEachComment } from "../shared/comments.ts"
 

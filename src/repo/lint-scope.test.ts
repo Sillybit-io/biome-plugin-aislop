@@ -1,4 +1,3 @@
-// Checks that the repo's own Biome, knip and jscpd configs skip the rule fixtures.
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"

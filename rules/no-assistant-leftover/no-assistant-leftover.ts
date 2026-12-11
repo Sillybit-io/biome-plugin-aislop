@@ -1,4 +1,3 @@
-// Reports chat assistant phrases left behind in comments.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import { commentText, forEachComment, withoutQuotes } from "../shared/comments.ts"
 

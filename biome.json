@@ -14,6 +14,7 @@
     "./rules/no-emoji-in-comment/no-emoji-in-comment.ts",
     "./rules/no-fallback-in-assertion/no-fallback-in-assertion.grit",
     "./rules/no-file-path-in-comment/no-file-path-in-comment.ts",
+    "./rules/no-file-summary-comment/no-file-summary-comment.ts",
     "./rules/no-filler-js-doc/no-filler-js-doc.ts",
     "./rules/no-generic-name/no-generic-name.grit",
     "./rules/no-hand-rolled-env-parser/no-hand-rolled-env-parser.ts",

@@ -1,4 +1,3 @@
-// Checks the dogfood record: complete counts, and nothing copied from the project it ran on.
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"

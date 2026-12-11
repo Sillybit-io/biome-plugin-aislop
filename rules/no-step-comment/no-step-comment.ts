@@ -1,4 +1,3 @@
-// Reports comments that number the steps of a walkthrough instead of describing the code.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import { commentText, forEachComment } from "../shared/comments.ts"
 

@@ -1,4 +1,3 @@
-// Syntax helpers for rules that look at calls and the function around them.
 import type { AnyJsAstNode } from "@biomejs/runtime/plugin"
 
 export const functionKinds = new Set([

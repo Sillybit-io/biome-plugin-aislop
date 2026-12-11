@@ -1,4 +1,3 @@
-// Reports comments that stress a word by writing it in capitals, such as "NOT" or "NEVER".
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {
   type CommentPiece,

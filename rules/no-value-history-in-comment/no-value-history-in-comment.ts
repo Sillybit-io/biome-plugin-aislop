@@ -1,4 +1,3 @@
-// Reports comments that record an earlier value or version, which belongs in the commit history.
 import { ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
 import {
   commentText,
