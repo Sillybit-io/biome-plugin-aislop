@@ -13,13 +13,14 @@ no telemetry, and they write nothing.
 ## Install
 
 The rules are tested with Biome 2.6.10. Biome's JavaScript plugin API is a Developer Preview that
-can change in patch releases, so pin both packages exactly:
+can change in patch releases, so pin Biome exactly and install the plugin from a release tag:
 
 ```sh
-bun add --dev --exact @biomejs/biome@2.6.10 biome-plugin-aislop@<version>
+bun add --dev --exact @biomejs/biome@2.6.10 github:Sillybit-io/biome-plugin-aislop#v<version>
 ```
 
-With pnpm: `pnpm add --save-dev --save-exact @biomejs/biome@2.6.10 biome-plugin-aislop@<version>`.
+With pnpm:
+`pnpm add --save-dev --save-exact @biomejs/biome@2.6.10 github:Sillybit-io/biome-plugin-aislop#v<version>`.
 
 ## Use
 
@@ -136,6 +137,15 @@ bun run check
 `bun run slop` runs every rule on the package's own code, fixtures left out, and fails on any
 finding. `bun run check` runs the six checks in order. Every dependency is pinned exactly and
 reviewed in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+
+### Release
+
+In GitHub, open Actions, pick the `release` workflow, choose **Run workflow** on `main`, and pick
+`patch`, `minor` or `major`. The workflow runs `bun run check` and takes the highest
+`v<major>.<minor>.<patch>` tag, or `0.0.0` when there is none. It raises the part you picked and
+writes the new version into `package.json` in a `chore(release): <version>` commit. It pushes only
+the tag `v<version>` for that commit, then creates a GitHub release with generated notes. Nothing
+is pushed to `main`, so `package.json` on `main` keeps `0.0.0`; the released version is in the tag.
 
 ## License
 

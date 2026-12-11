@@ -1,0 +1,66 @@
+name: release
+
+# Started by hand from the Actions tab: pick which part of the version to raise.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Write access only to push the release tag and create the GitHub release.
+    permissions:
+      contents: write
+    steps:
+      # Full history, so the release tags are there to pick the next version from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - name: Install
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Check
+        run: bun run check
+      - name: Write the next version into package.json
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          version=$(bun src/release/version.ts "$BUMP")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # The release commit is reachable only from its tag; main is never pushed.
+      - name: Commit the version, tag it and push the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "chore(release): $VERSION" -- package.json
+          git tag -a "v$VERSION" -m "v$VERSION"
+          gh auth setup-git
+          git push origin "refs/tags/v$VERSION"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "v$VERSION" --verify-tag --generate-notes --title "v$VERSION"

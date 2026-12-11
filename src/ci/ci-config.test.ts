@@ -1,12 +1,13 @@
-// Checks the CI workflow and the Renovate settings against the repo rules for GitHub projects.
+// Checks the CI and release workflows and the Renovate settings against the repo rules for GitHub projects.
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 type Step = { name?: string; uses?: string; run?: string; with?: Record<string, unknown> }
 type Workflow = {
+  on?: unknown
   permissions?: Record<string, string>
-  jobs: Record<string, { permissions?: unknown; steps: Step[] }>
+  jobs: Record<string, { if?: string; permissions?: unknown; steps: Step[] }>
 }
 type Renovate = {
   extends?: string[]
@@ -17,12 +18,18 @@ type Renovate = {
 
 const repo = join(import.meta.dir, "..", "..")
 const read = (path: string) => readFileSync(join(repo, path), "utf8")
-const workflow = Bun.YAML.parse(read(".github/workflows/ci.yml")) as Workflow
+const readWorkflow = (name: string) =>
+  Bun.YAML.parse(read(`.github/workflows/${name}.yml`)) as Workflow
+const workflow = readWorkflow("ci")
+const release = readWorkflow("release")
 const renovate: Renovate = JSON.parse(read("renovate.json"))
 
-const steps = Object.entries(workflow.jobs).flatMap(([job, { steps }]) =>
-  steps.map((step, index) => ({ step, label: `${job} step ${index + 1}` })),
+const steps = Object.entries({ ci: workflow, release }).flatMap(([file, { jobs }]) =>
+  Object.entries(jobs).flatMap(([job, { steps }]) =>
+    steps.map((step, index) => ({ step, label: `${file} ${job} step ${index + 1}` })),
+  ),
 )
+const releaseRuns = release.jobs.release?.steps.map((step) => step.run ?? "") ?? []
 const actionSteps = steps.filter(({ step }) => step.uses !== undefined)
 
 test("the workflow has the four jobs", () => {
@@ -67,6 +74,43 @@ test("the test job installs from the lockfile without scripts and runs the check
   const runs = workflow.jobs.test?.steps.map((step) => step.run ?? "") ?? []
   expect(runs).toContain("bun install --frozen-lockfile --ignore-scripts")
   expect(runs).toContain("bun run check")
+})
+
+test.each(labelsWhere((step) => step.run !== undefined))(
+  "%s keeps workflow expressions out of its script",
+  (label) => {
+    expect(stepAt(label)?.run).not.toMatch(/\$\{\{/)
+  },
+)
+
+test("the release workflow starts only by hand, with a patch, minor or major choice", () => {
+  expect(release.on).toEqual({
+    workflow_dispatch: {
+      inputs: {
+        bump: expect.objectContaining({ type: "choice", options: ["patch", "minor", "major"] }),
+      },
+    },
+  })
+})
+
+test("only the release job may write, and only when started on main", () => {
+  expect(release.permissions).toEqual({ contents: "read" })
+  expect(Object.keys(release.jobs)).toEqual(["release"])
+  expect(release.jobs.release?.permissions).toEqual({ contents: "write" })
+  expect(release.jobs.release?.if).toBe("github.ref == 'refs/heads/main'")
+})
+
+test("the release job runs the full check before it pushes, and pushes only its tag", () => {
+  expect(releaseRuns).toContain("bun install --frozen-lockfile --ignore-scripts")
+  const check = releaseRuns.indexOf("bun run check")
+  const push = releaseRuns.findIndex((run) => run.includes("git push"))
+  const pushLines = releaseRuns
+    .join("\n")
+    .split("\n")
+    .filter((line) => line.includes("git push"))
+  expect(check).toBeGreaterThan(-1)
+  expect(push).toBeGreaterThan(check)
+  expect(pushLines).toEqual(['git push origin "refs/tags/v$VERSION"'])
 })
 
 test("Renovate groups every update weekly, waits 3 days and pins action digests", () => {
