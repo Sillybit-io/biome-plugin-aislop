@@ -1,4 +1,3 @@
-// Release helper: picks the next version from the release tags and writes it into package.json.
 import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 

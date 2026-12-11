@@ -1,4 +1,3 @@
-// Checks the CI and release workflows and the Renovate settings against the repo rules for GitHub projects.
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"

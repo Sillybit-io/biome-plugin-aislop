@@ -1,6 +1,5 @@
 name: release
 
-# Started by hand from the Actions tab: pick which part of the version to raise.
 on:
   workflow_dispatch:
     inputs:
@@ -24,7 +23,6 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Write access only to push the release tag and create the GitHub release.
     permissions:
       contents: write
     steps:

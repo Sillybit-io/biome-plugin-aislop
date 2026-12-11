@@ -1,4 +1,3 @@
-// Checks how the release helper picks the next version and writes it into package.json.
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
