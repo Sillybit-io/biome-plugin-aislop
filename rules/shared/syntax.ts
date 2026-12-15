@@ -17,6 +17,16 @@ export function memberName(node: AnyJsAstNode | undefined): string | undefined {
   return node.member?.kind === "JS_NAME" ? node.member.valueToken : undefined
 }
 
+const testFolders = new Set(["__tests__", "test", "tests", "e2e"])
+
+/** True for a `.test.` or `.spec.` file, or a file under a test folder. */
+export function isTestFile(path: string): boolean {
+  const folders = path.split(/[\\/]/)
+  const fileName = folders.pop() ?? ""
+  if (fileName.includes(".test.") || fileName.includes(".spec.")) return true
+  return folders.some((folder) => testFolders.has(folder))
+}
+
 /** The nearest function around `node`, or the module when it sits at the top level. */
 export function enclosingScope(node: AnyJsAstNode): AnyJsAstNode | undefined {
   const ancestors = node.ancestors()

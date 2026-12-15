@@ -15,6 +15,14 @@ describe("lintFixture", () => {
     )
   })
 
+  test("lints a fixture under the file name it is given", async () => {
+    const pathProbe = join(fixtures, "probe-path.ts")
+    const fixture = join(fixtures, "debugger.js")
+    const asTest = await lintFixture(pathProbe, fixture, "sample.test.js")
+    expect(asTest.map((finding) => finding.rule)).toEqual(["probe-path"])
+    expect(await lintFixture(pathProbe, fixture)).toEqual([])
+  })
+
   test("throws Biome's parse failure instead of returning no findings", async () => {
     await expect(lintFixture(probe, join(fixtures, "syntax-error.js"))).rejects.toThrow(
       /parse diagnostic/,
