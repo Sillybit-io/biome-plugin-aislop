@@ -16,6 +16,11 @@ const relativePath = new RegExp(
   String.raw`(?<![\p{L}\p{N}_@./-])${segment}(?:/${segment})+${extension}(?![\p{L}\p{N}_/-])`,
   "gu",
 )
+// A bare source file name, such as "format-date.ts", with no `/` before it. Bare `.js` and
+// `.json` names are left out, so "Node.js" and "package.json" pass. A name after `.` or `*`
+// is part of a pattern, such as "*.ts" or ".d.ts", and passes too.
+const bareFileName =
+  /(?<![\p{L}\p{N}_@./*\\-])[\p{L}\p{N}_][\p{L}\p{N}_.-]*\.(?:tsx?|jsx|mjs|cjs)(?![\p{L}\p{N}_/-])(?!\.[\p{L}\p{N}])/u
 // A host name, such as "example.org", is the first part of a URL written without its scheme.
 const hostName = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}$/u
 const backticked = /`([^`\n]+)`/gu
@@ -40,7 +45,7 @@ function namesFileInBackticks(text: string): boolean {
 }
 
 function namesRelativePath(text: string): boolean {
-  for (const match of withoutQuotes(text).matchAll(relativePath)) {
+  for (const match of text.matchAll(relativePath)) {
     const first = match[0].split("/")[0] ?? ""
     if (!hostName.test(first)) return true
   }
@@ -51,7 +56,8 @@ function namesSourceFile(comment: CommentPiece): boolean {
   const text = commentText(comment)
   if (toolDirective.test(text)) return false
   const prose = withoutJsDocExamples(text).replace(url, "").replace(linkTag, "").replace(seeTag, "")
-  return namesFileInBackticks(prose) || namesRelativePath(prose)
+  const unquoted = withoutQuotes(prose)
+  return namesFileInBackticks(prose) || namesRelativePath(unquoted) || bareFileName.test(unquoted)
 }
 
 export const noFilePathInComment = defineRule({
