@@ -20,6 +20,7 @@
     "./rules/no-generic-name/no-generic-name.grit",
     "./rules/no-hand-rolled-env-parser/no-hand-rolled-env-parser.ts",
     "./rules/no-hedging-comment/no-hedging-comment.ts",
+    "./rules/no-length-above-zero-assertion/no-length-above-zero-assertion.grit",
     "./rules/no-long-comment-wall/no-long-comment-wall.ts",
     "./rules/no-narrator-comment/no-narrator-comment.ts",
     "./rules/no-not-implemented-stub/no-not-implemented-stub.grit",

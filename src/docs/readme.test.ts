@@ -57,7 +57,7 @@ test("the README explains every risk mark in a legend under the table", () => {
 
 test("every 🔴 rule ships in strict only", () => {
   const red = catalog.filter((cells) => cells[3] === "🔴")
-  expect(red.length).toBeGreaterThan(0)
+  expect(red.map(([rule]) => rule)).toContain("noRestatingComment")
   for (const [rule, preset] of red) {
     expect(`${rule}: ${preset}`).toBe(`${rule}: strict`)
     expect(recommended).not.toContain(rule)

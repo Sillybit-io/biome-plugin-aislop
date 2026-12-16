@@ -81,7 +81,7 @@ test("no rule with a known false positive is in recommended", () => {
   const noisy = ruleFolders
     .filter((folder) => existsSync(join(repo, "rules", folder, "fixtures/known-false-positive.ts")))
     .map(camelCase)
-  expect(noisy.length).toBeGreaterThan(0)
+  expect(noisy).toContain("noCommentedOutCode")
   const recommended = manifest.plugins.presets.recommended ?? []
   expect(noisy.filter((name) => recommended.includes(name))).toEqual([])
 })
@@ -89,7 +89,7 @@ test("no rule with a known false positive is in recommended", () => {
 test("presets/recommended loads each of its rules through the package export", async () => {
   const recommended = manifest.plugins.presets.recommended ?? []
   const rules = new Set(await lintWithPreset("recommended", "all-rules.ts"))
-  expect(recommended.length).toBeGreaterThan(0)
+  expect(recommended).toContain("noChangeNarration")
   expect(rules.size).toBe(recommended.length)
   expect([...rules].toSorted()).toEqual(recommended.toSorted())
 })

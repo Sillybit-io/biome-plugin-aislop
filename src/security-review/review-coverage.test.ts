@@ -25,7 +25,10 @@ function reviewedRows(): Set<string> {
 }
 
 test("bun.lock lists packages", () => {
-  expect(lockedPackages().length).toBeGreaterThan(0)
+  const pkg: { devDependencies: Record<string, string> } = JSON.parse(
+    readFileSync(join(root, "package.json"), "utf8"),
+  )
+  expect(lockedPackages()).toContain(`@biomejs/biome@${pkg.devDependencies["@biomejs/biome"]}`)
 })
 
 test("every locked name@version has an inventory row", () => {

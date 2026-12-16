@@ -1,0 +1,8 @@
+or {
+  `expect($value.length).toBeGreaterThan(0)`,
+  `expect($value.length, $message).toBeGreaterThan(0)`,
+  `expect($value.length).toBeGreaterThanOrEqual(1)`,
+  `expect($value.length, $message).toBeGreaterThanOrEqual(1)`
+} as $call where {
+  register_diagnostic(span=$call, message="aislop/noLengthAboveZeroAssertion: this assertion only says the list is not empty. Assert the items or the count you expect.", severity="info")
+}

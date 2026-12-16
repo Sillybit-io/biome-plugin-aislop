@@ -144,3 +144,7 @@ export const retriedOnce = true
 test("wraps a check", () => {
   expect(new Set(items).has(1)).toBe(true)
 })
+
+test("only says the list is not empty", () => {
+  expect(items.length).toBeGreaterThan(0)
+})
