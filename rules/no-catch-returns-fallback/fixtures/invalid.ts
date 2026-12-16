@@ -80,3 +80,33 @@ export async function unusedWarning(): Promise<string[]> {
     return []
   }
 }
+
+export async function storedWarning(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const queue: Array<() => void> = []
+    queue.push(() => console.warn("missing"))
+    return []
+  }
+}
+
+export async function parseKeptForLater(text: string): Promise<string[]> {
+  try {
+    const parse = () => JSON.parse(text)
+    return await fetchNames()
+  } catch {
+    return []
+  }
+}
+
+export async function throwKeptForLater(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const fail = () => {
+      throw new Error("could not fetch names")
+    }
+    return []
+  }
+}

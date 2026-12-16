@@ -2,6 +2,7 @@ declare function loadName(): Promise<string>
 declare function reportError(error: unknown): void
 
 const fallbackName = "guest"
+const tag = (_parts: TemplateStringsArray) => "guest"
 
 export async function readHandled() {
   const empty = await loadName().catch(() => {})
@@ -17,5 +18,23 @@ export async function readHandled() {
   const groupedName = await loadName().catch(() => (fallbackName))
   const groupedCall = await loadName().catch((error) => (reportError(error)))
   const groupedText = await loadName().catch(() => ("unknown"))
-  return [empty, named, logged, passed, text, rows, settings, thrown, groupedName, groupedCall, groupedText]
+  const twiceName = await loadName().catch(() => ((fallbackName)))
+  const tagged = await loadName().catch(() => tag``)
+  const groupedTagged = await loadName().catch(() => (tag``))
+  return [
+    empty,
+    named,
+    logged,
+    passed,
+    text,
+    rows,
+    settings,
+    thrown,
+    groupedName,
+    groupedCall,
+    groupedText,
+    twiceName,
+    tagged,
+    groupedTagged,
+  ]
 }

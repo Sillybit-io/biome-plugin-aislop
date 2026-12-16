@@ -117,6 +117,67 @@ export async function warnedInCallback(names: string[]): Promise<string[]> {
   }
 }
 
+export async function warnedGrouped(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    ;(console.warn)("missing")
+    return []
+  }
+}
+
+export async function warnedByTemplateKey(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    console[`warn`]("missing")
+    return []
+  }
+}
+
+export async function warnedThroughHelper(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const notify = () => console.warn("missing")
+    notify()
+    return []
+  }
+}
+
+export async function warnedThroughDeclaredHelper(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    function notify(): void {
+      console.warn("missing")
+    }
+    notify()
+    return []
+  }
+}
+
+export function parsedThroughHelper(text: string): string[] {
+  try {
+    const parse = () => JSON.parse(text)
+    return parse()
+  } catch {
+    return []
+  }
+}
+
+export function rethrowsThroughHelper(): string[] {
+  try {
+    return [work()]
+  } catch {
+    const fail = () => {
+      throw new Error("work failed")
+    }
+    fail()
+    return []
+  }
+}
+
 export function templates(): string {
   try {
     return work()

@@ -11,7 +11,7 @@ test("noSilentCatch reports each catch that logs and drops the error, at its lin
   expect(sorted).toEqual([8, 16, 24, 34].map((line) => ({ rule: "noSilentCatch", line })))
 })
 
-test("noSilentCatch ignores rethrows, logged errors, exits, quiet logs, _ bindings and empty bodies", async () => {
+test("noSilentCatch ignores rethrows, logged errors, exits, quiet logs, grouped or bracket logs, _ bindings and empty bodies", async () => {
   expect(await lintFixture(rule, fixture("valid.ts"))).toEqual([])
 })
 

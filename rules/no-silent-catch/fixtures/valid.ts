@@ -116,6 +116,22 @@ export function consoleDebug(): void {
   }
 }
 
+export function groupedLog(): void {
+  try {
+    work()
+  } catch {
+    ;(console.warn)("failed")
+  }
+}
+
+export function templateKeyLog(): void {
+  try {
+    work()
+  } catch {
+    console[`warn`]("failed")
+  }
+}
+
 export function consoleInfo(): void {
   try {
     work()

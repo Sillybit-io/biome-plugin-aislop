@@ -17,25 +17,38 @@ export function memberName(node: AnyJsAstNode | undefined): string | undefined {
   return node.member?.kind === "JS_NAME" ? node.member.valueToken : undefined
 }
 
-function stringKey(node: AnyJsExpression | undefined): string | undefined {
-  if (node?.kind !== "JS_STRING_LITERAL_EXPRESSION") return undefined
-  return node.valueToken?.slice(1, -1)
+export function ungroup(expression: AnyJsExpression | undefined): AnyJsExpression | undefined {
+  let current = expression
+  while (current?.kind === "JS_PARENTHESIZED_EXPRESSION") current = current.expression
+  return current
 }
 
-/** The names in `object.member`, or with `literalKeys` `object["member"]`, for a plain identifier. */
+/** The text of `"key"`, `'key'` or an untagged template without substitutions. */
+function staticKey(node: AnyJsExpression | undefined): string | undefined {
+  if (node?.kind === "JS_STRING_LITERAL_EXPRESSION") return node.valueToken?.slice(1, -1)
+  if (node?.kind !== "JS_TEMPLATE_EXPRESSION" || node.tag !== undefined) return undefined
+  const [chunk, ...rest] = node.elements
+  if (chunk === undefined) return ""
+  if (rest.length > 0 || chunk.kind !== "JS_TEMPLATE_CHUNK_ELEMENT") return undefined
+  return chunk.templateChunkToken
+}
+
+/** The names in `object.member`; `loose` adds `(console.warn)` and ``console[`warn`]``. */
 export function memberCall(
   callee: AnyJsExpression | undefined,
-  options: { literalKeys?: boolean } = {},
+  options: { loose?: boolean } = {},
 ): { object: string; member: string } | undefined {
-  if (callee?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") {
-    if (options.literalKeys !== true) return undefined
-  } else if (callee?.kind !== "JS_STATIC_MEMBER_EXPRESSION") {
+  const loose = options.loose === true
+  const node = loose ? ungroup(callee) : callee
+  if (node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") {
+    if (!loose) return undefined
+  } else if (node?.kind !== "JS_STATIC_MEMBER_EXPRESSION") {
     return undefined
   }
-  const object =
-    callee.object?.kind === "JS_IDENTIFIER_EXPRESSION" ? callee.object.name?.valueToken : undefined
+  const target = loose ? ungroup(node.object) : node.object
+  const object = target?.kind === "JS_IDENTIFIER_EXPRESSION" ? target.name?.valueToken : undefined
   const member =
-    callee.kind === "JS_COMPUTED_MEMBER_EXPRESSION" ? stringKey(callee.member) : memberName(callee)
+    node.kind === "JS_COMPUTED_MEMBER_EXPRESSION" ? staticKey(node.member) : memberName(node)
   if (object === undefined || member === undefined) return undefined
   return { object, member }
 }

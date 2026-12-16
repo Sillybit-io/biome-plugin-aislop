@@ -9,7 +9,10 @@ test("noCatchReturnsFallback reports each catch that drops the error and returns
   const findings = await lintFixture(rule, fixture("invalid.ts"))
   const sorted = findings.toSorted((left, right) => left.line - right.line)
   expect(sorted).toEqual(
-    [9, 18, 26, 34, 42, 50, 59, 71, 80].map((line) => ({ rule: "noCatchReturnsFallback", line })),
+    [9, 18, 26, 34, 42, 50, 59, 71, 80, 90, 99, 110].map((line) => ({
+      rule: "noCatchReturnsFallback",
+      line,
+    })),
   )
 })
 
