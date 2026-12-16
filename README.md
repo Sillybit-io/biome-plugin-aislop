@@ -62,6 +62,58 @@ export const token = "replace-me"
 
 `biome inspect plugins` prints the rule names Biome uses.
 
+### Keep rules out of some files
+
+In Biome 2.6.10, a `plugins` entry may be an object with `path` and `includes`. Biome then runs
+that entry only on the files `includes` matches. Put a positive pattern such as `**` before an
+exclusion. This keeps every rule of the strict preset out of test files:
+
+```json
+{
+  "plugins": [
+    {
+      "path": "biome-plugin-aislop/presets/strict",
+      "includes": ["**", "!**/*.test.ts"]
+    }
+  ]
+}
+```
+
+A preset is one entry, so its `includes` covers all of its rules: a preset cannot drop one rule. To
+scope one rule, list its rule file by its path under `node_modules` and give that entry its own
+`includes`. `biome-manifest.json` names the file of each rule. This keeps `recommended` on every
+file and adds `noDoubleAssertion`, which is in `strict` only, outside test files:
+
+```json
+{
+  "plugins": [
+    "biome-plugin-aislop/presets/recommended",
+    {
+      "path": "./node_modules/biome-plugin-aislop/rules/no-double-assertion/no-double-assertion.grit",
+      "includes": ["**", "!**/*.test.ts"]
+    }
+  ]
+}
+```
+
+A rule listed this way must not also come from a preset, or the preset still runs it on every file.
+
+### Biome rules that pair well
+
+These Biome rules report code-quality problems that this package leaves to Biome. None of them is
+in Biome's `recommended` set, so switch them on under `linter.rules`:
+
+- `suspicious/noConditionalExpect`: an assertion inside a condition.
+- `suspicious/noSkippedTests`: a skipped test or suite.
+- `suspicious/noMisplacedAssertion`: an assertion outside a test.
+- `style/noNestedTernary`: a ternary inside another ternary.
+- `complexity/noExcessiveLinesPerFunction`: a function longer than a set number of lines.
+- `nursery/noUnsafeTypeAssertion`: a type assertion that narrows a type without a check.
+- `nursery/useExpectToContain`: an `.includes` call wrapped in `expect(...).toBe(true)`.
+
+The package repeats none of them. `noBooleanWrappedAssertion` leaves a wrapped `.includes` to the
+last one.
+
 ## Rules
 
 Every message starts with `aislop/<rule>:` and ends with a one-line fix. The preset column names the

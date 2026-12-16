@@ -64,6 +64,37 @@ test("every 🔴 rule ships in strict only", () => {
   }
 })
 
+const pairs = [
+  "suspicious/noConditionalExpect",
+  "suspicious/noSkippedTests",
+  "suspicious/noMisplacedAssertion",
+  "style/noNestedTernary",
+  "complexity/noExcessiveLinesPerFunction",
+  "nursery/noUnsafeTypeAssertion",
+  "nursery/useExpectToContain",
+]
+
+const pairingSection =
+  readme.split("\n### Biome rules that pair well\n")[1]?.split(/\n#{2,3} /)[0] ?? ""
+const namedPairs = pairingSection
+  .split("\n")
+  .flatMap((line) => /^- `([a-z]+\/[A-Za-z]+)`/.exec(line)?.[1] ?? [])
+
+type Schema = { $defs: Record<string, { properties?: Record<string, unknown> }> }
+const schema: Schema = JSON.parse(read("node_modules/@biomejs/biome/configuration_schema.json"))
+
+test("the README pairing section names exactly the seven Biome rules to pair with", () => {
+  expect(namedPairs.toSorted()).toEqual(pairs.toSorted())
+})
+
+test.each(pairs)("the Biome schema holds %s under its group", (pair) => {
+  const [group = "", rule = ""] = pair.split("/")
+  const groupDef = `${group.charAt(0).toUpperCase()}${group.slice(1)}`
+  const properties = schema.$defs[groupDef]?.properties
+  if (properties === undefined) throw new Error(`the Biome schema has no group ${groupDef}`)
+  expect(Object.keys(properties)).toContain(rule)
+})
+
 test("LICENSE holds the CC BY-ND 4.0 legal code", () => {
   expect(read("LICENSE")).toStartWith("Attribution-NoDerivatives 4.0 International")
 })

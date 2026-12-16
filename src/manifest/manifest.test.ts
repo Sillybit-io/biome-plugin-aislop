@@ -58,10 +58,18 @@ afterAll(async () => {
   await rm(project, { recursive: true, force: true })
 })
 
-async function lintWithPreset(preset: string, fixture: string): Promise<string[]> {
-  const config = { root: true, plugins: [`biome-plugin-aislop/presets/${preset}`] }
+type PluginEntry = string | { path: string; includes: string[] }
+
+const lintWithPreset = (preset: string, fixture: string) =>
+  lintWithPlugins([`biome-plugin-aislop/presets/${preset}`], fixture)
+
+async function lintWithPlugins(
+  plugins: PluginEntry[],
+  fixture: string,
+  name = basename(fixture),
+): Promise<string[]> {
+  const config = { root: true, plugins }
   await writeFile(join(project, "biome.json"), JSON.stringify(config))
-  const name = basename(fixture)
   await copyFile(join(import.meta.dir, "fixtures", fixture), join(project, name))
   const args = ["lint", "--only=plugin", "--reporter=rdjson", "--max-diagnostics=none", name]
   const proc = Bun.spawn([biomeBin, ...args], { cwd: project, stdout: "pipe", stderr: "pipe" })
@@ -98,6 +106,28 @@ test("presets/strict loads every declared rule through the package export", asyn
   const rules = new Set(await lintWithPreset("strict", "all-rules.ts"))
   expect(rules.size).toBe(declared.length)
   expect([...rules].toSorted()).toEqual(declared.toSorted())
+})
+
+const outsideTests = ["**", "!**/*.test.ts"]
+
+test("a preset entry with includes, as the README shows, skips the excluded files", async () => {
+  const entry = { path: "biome-plugin-aislop/presets/strict", includes: outsideTests }
+  expect(await lintWithPlugins([entry], "all-rules.ts", "all-rules.test.ts")).toEqual([])
+  const rules = new Set(await lintWithPlugins([entry], "all-rules.ts"))
+  expect([...rules].toSorted()).toEqual(declared.toSorted())
+})
+
+test("one rule file listed by its node_modules path, with includes, scopes that rule", async () => {
+  const entry = {
+    path: "./node_modules/biome-plugin-aislop/rules/no-double-assertion/no-double-assertion.grit",
+    includes: outsideTests,
+  }
+  const plugins = ["biome-plugin-aislop/presets/recommended", entry]
+  const recommended = manifest.plugins.presets.recommended ?? []
+  const inTests = new Set(await lintWithPlugins(plugins, "all-rules.ts", "all-rules.test.ts"))
+  expect([...inTests].toSorted()).toEqual(recommended.toSorted())
+  const elsewhere = new Set(await lintWithPlugins(plugins, "all-rules.ts"))
+  expect([...elsewhere].toSorted()).toEqual([...recommended, "noDoubleAssertion"].toSorted())
 })
 
 test("a biome-ignore comment with the package rule name drops only that finding", async () => {
