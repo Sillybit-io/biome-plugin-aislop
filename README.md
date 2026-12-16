@@ -1,5 +1,7 @@
 # biome-plugin-aislop
 
+> *Work in Progress*
+
 Biome plugin rules that catch common AI slop in JavaScript and TypeScript: comments that narrate a
 change, chat assistant leftovers, comments that stand in for missing code, not-implemented stubs,
 placeholder values, tests that always pass, catch blocks that drop the error or report success,
