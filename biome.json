@@ -23,6 +23,7 @@
     "./rules/no-narrator-comment/no-narrator-comment.ts",
     "./rules/no-not-implemented-stub/no-not-implemented-stub.grit",
     "./rules/no-placeholder-value/no-placeholder-value.ts",
+    "./rules/no-plan-id-in-comment/no-plan-id-in-comment.ts",
     "./rules/no-process-env-write/no-process-env-write.grit",
     "./rules/no-restating-comment/no-restating-comment.ts",
     "./rules/no-shouting-comment/no-shouting-comment.ts",

@@ -25,6 +25,7 @@
         "noNarratorComment": "./rules/no-narrator-comment/no-narrator-comment.ts",
         "noNotImplementedStub": "./rules/no-not-implemented-stub/no-not-implemented-stub.grit",
         "noPlaceholderValue": "./rules/no-placeholder-value/no-placeholder-value.ts",
+        "noPlanIdInComment": "./rules/no-plan-id-in-comment/no-plan-id-in-comment.ts",
         "noProcessEnvWrite": "./rules/no-process-env-write/no-process-env-write.grit",
         "noRestatingComment": "./rules/no-restating-comment/no-restating-comment.ts",
         "noShoutingComment": "./rules/no-shouting-comment/no-shouting-comment.ts",
@@ -92,7 +93,8 @@
         "noHandRolledEnvParser",
         "noLongCommentWall",
         "noFileSummaryComment",
-        "noSingleLetterName"
+        "noSingleLetterName",
+        "noPlanIdInComment"
       ]
     }
   }

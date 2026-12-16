@@ -137,3 +137,6 @@ export function total(prices: number[]): number {
 }
 
 export const n = items.length
+
+// Retry once before giving up (T27)
+export const retriedOnce = true
