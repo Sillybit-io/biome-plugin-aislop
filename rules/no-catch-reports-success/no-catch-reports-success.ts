@@ -83,11 +83,14 @@ function readsError(clause: JsCatchClause, model: SemanticModel): boolean {
   return names.some((name) => (model.asBinding(name)?.allReads().length ?? 0) > 0)
 }
 
-// A predicate whose try block returns false uses `return true` in the catch to answer "it failed".
-function invertsPredicate(clause: JsCatchClause): boolean {
+// A predicate whose try block returns something other than `true`, such as `false` or a
+// comparison, uses `return true` in the catch as an answer, not as a success report.
+function isPredicate(clause: JsCatchClause): boolean {
   const tryBlock = clause.parent?.kind === "JS_TRY_STATEMENT" ? clause.parent.body : undefined
   if (tryBlock === undefined) return false
-  return ownReturns(tryBlock).some((statement) => isLiteral(statement.argument, "false"))
+  return ownReturns(tryBlock).some(
+    (statement) => statement.argument !== undefined && !isLiteral(statement.argument, "true"),
+  )
 }
 
 export const noCatchReportsSuccess = defineRule({
@@ -99,7 +102,7 @@ export const noCatchReportsSuccess = defineRule({
     const returns = ownReturns(body)
     const success = returns.find((statement) => reportsSuccess(statement.argument))
     const plainTrue = returns.find((statement) => isLiteral(statement.argument, "true"))
-    const hit = success ?? (invertsPredicate(clause) ? undefined : plainTrue)
+    const hit = success ?? (isPredicate(clause) ? undefined : plainTrue)
     if (hit !== undefined) registerDiagnostic(hit, "warning", message)
   },
 })
