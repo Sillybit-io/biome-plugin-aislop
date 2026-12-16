@@ -30,3 +30,6 @@ export const license = "MIT"
 
 // Notably, none of the steps run twice; it must stay that way.
 export const steps = 3
+
+// reads LAST_SEEN and CURRENT_USER from the row
+export const columns = ["LAST_SEEN", "CURRENT_USER"]

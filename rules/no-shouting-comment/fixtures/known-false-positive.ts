@@ -2,3 +2,5 @@
 export const schema = {}
 // the id column is NOT NULL
 export const column = "id"
+// sorts with NULLS LAST in the query
+export const order = "asc"

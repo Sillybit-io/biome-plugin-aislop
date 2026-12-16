@@ -20,6 +20,14 @@ const words = [
   "NOTABLY",
   "IMPORTANT",
   "EXACTLY",
+  "SAME",
+  "ONCE",
+  "THIS",
+  "BEFORE",
+  "FIRST",
+  "LAST",
+  "CURRENT",
+  "LATEST",
 ].join("|")
 
 // A listed word standing alone. A letter, digit, `_`, `$` or `.` next to it makes it part
