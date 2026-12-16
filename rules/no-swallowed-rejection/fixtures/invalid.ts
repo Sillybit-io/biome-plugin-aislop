@@ -9,5 +9,8 @@ export async function readAll() {
   const text = await loadName().catch(() => "")
   const quoted = await loadName().catch(() => ``)
   const settings = await loadName().catch(() => ({}))
-  return [missing, nothing, rows, flag, text, quoted, settings]
+  const grouped = await loadName().catch(() => (undefined))
+  const groupedNull = await loadName().catch(() => (null))
+  const groupedRows = await loadRows().catch(() => ([]))
+  return [missing, nothing, rows, flag, text, quoted, settings, grouped, groupedNull, groupedRows]
 }

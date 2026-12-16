@@ -8,11 +8,11 @@ const fixture = (name: string) => join(import.meta.dir, "fixtures", name)
 test("noSwallowedRejection reports each empty value a catch callback returns, once", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
   const sorted = findings.toSorted((left, right) => left.line - right.line)
-  const lines = [5, 6, 7, 8, 9, 10, 11]
+  const lines = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noSwallowedRejection", line })))
 })
 
-test("noSwallowedRejection ignores an empty block, a named value, a call and a real value", async () => {
+test("noSwallowedRejection ignores an empty block, a named value, a call and a real value, grouped or not", async () => {
   expect(await lintFixture(rule, fixture("valid.ts"))).toEqual([])
 })
 

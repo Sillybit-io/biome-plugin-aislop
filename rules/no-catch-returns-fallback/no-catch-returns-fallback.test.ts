@@ -9,11 +9,11 @@ test("noCatchReturnsFallback reports each catch that drops the error and returns
   const findings = await lintFixture(rule, fixture("invalid.ts"))
   const sorted = findings.toSorted((left, right) => left.line - right.line)
   expect(sorted).toEqual(
-    [9, 18, 26, 34, 42, 50, 59].map((line) => ({ rule: "noCatchReturnsFallback", line })),
+    [9, 18, 26, 34, 42, 50, 59, 71, 80].map((line) => ({ rule: "noCatchReturnsFallback", line })),
   )
 })
 
-test("noCatchReturnsFallback ignores parse guards, logs, success values, bare returns, read errors and rethrows", async () => {
+test("noCatchReturnsFallback ignores parse guards, logs, success values, bare returns, read errors, rethrows and nonempty templates", async () => {
   expect(await lintFixture(rule, fixture("valid.ts"))).toEqual([])
 })
 

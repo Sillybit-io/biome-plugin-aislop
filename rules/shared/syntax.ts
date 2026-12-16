@@ -17,14 +17,25 @@ export function memberName(node: AnyJsAstNode | undefined): string | undefined {
   return node.member?.kind === "JS_NAME" ? node.member.valueToken : undefined
 }
 
-/** The object and member names of `object.member`, when the object is a plain identifier. */
+function stringKey(node: AnyJsExpression | undefined): string | undefined {
+  if (node?.kind !== "JS_STRING_LITERAL_EXPRESSION") return undefined
+  return node.valueToken?.slice(1, -1)
+}
+
+/** The names in `object.member`, or with `literalKeys` `object["member"]`, for a plain identifier. */
 export function memberCall(
   callee: AnyJsExpression | undefined,
+  options: { literalKeys?: boolean } = {},
 ): { object: string; member: string } | undefined {
-  if (callee?.kind !== "JS_STATIC_MEMBER_EXPRESSION") return undefined
+  if (callee?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") {
+    if (options.literalKeys !== true) return undefined
+  } else if (callee?.kind !== "JS_STATIC_MEMBER_EXPRESSION") {
+    return undefined
+  }
   const object =
     callee.object?.kind === "JS_IDENTIFIER_EXPRESSION" ? callee.object.name?.valueToken : undefined
-  const member = memberName(callee)
+  const member =
+    callee.kind === "JS_COMPUTED_MEMBER_EXPRESSION" ? stringKey(callee.member) : memberName(callee)
   if (object === undefined || member === undefined) return undefined
   return { object, member }
 }

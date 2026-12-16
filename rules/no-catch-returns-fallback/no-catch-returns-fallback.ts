@@ -3,11 +3,12 @@ import {
   type AnyJsExpression,
   ast,
   defineRule,
+  type JsBlockStatement,
   type JsCatchClause,
   nodeKinds,
   registerDiagnostic,
 } from "@biomejs/runtime/plugin"
-import { ownReturns, readsError } from "../shared/catch.ts"
+import { functionScopeKinds, ownReturns, readsError } from "../shared/catch.ts"
 import { memberCall } from "../shared/syntax.ts"
 
 const calls = nodeKinds("JS_CALL_EXPRESSION")
@@ -37,6 +38,8 @@ function isEmptyValue(expression: AnyJsExpression | undefined): boolean {
       return node.valueToken === "false"
     case "JS_STRING_LITERAL_EXPRESSION":
       return node.valueToken === '""' || node.valueToken === "''"
+    case "JS_TEMPLATE_EXPRESSION":
+      return node.tag === undefined && node.elements.length === 0
     case "JS_ARRAY_EXPRESSION":
       return node.elements.length === 0
     case "JS_OBJECT_EXPRESSION":
@@ -47,16 +50,36 @@ function isEmptyValue(expression: AnyJsExpression | undefined): boolean {
 }
 
 function isLogCall(callee: AnyJsExpression | undefined): boolean {
-  const call = memberCall(callee)
+  const call = memberCall(callee, { literalKeys: true })
   if (call === undefined) return false
   if (call.object === "console") return true
   return loggerObjects.has(call.object) && loggerMethods.has(call.member)
 }
 
+// A function written inside the catch runs there only when it is passed to a call or
+// called where it stands; a callback kept in a variable may never run.
+function runsInPlace(fn: AnyJsAstNode): boolean {
+  let parent = fn.parent
+  while (parent?.kind === "JS_PARENTHESIZED_EXPRESSION") parent = parent.parent
+  return parent?.kind === "JS_CALL_ARGUMENT_LIST" || parent?.kind === "JS_CALL_EXPRESSION"
+}
+
+/** True when the catch body itself makes a logging call. */
+function logs(body: JsBlockStatement): boolean {
+  return body.descendants(calls).some((call) => {
+    if (!isLogCall(call.callee)) return false
+    for (const ancestor of call.ancestors()) {
+      if (ancestor.kind === body.kind && ancestor.text === body.text) return true
+      if (functionScopeKinds.has(ancestor.kind) && !runsInPlace(ancestor)) return false
+    }
+    return false
+  })
+}
+
 // Parsing a URL or JSON throws on bad input, so an empty value there answers "not valid".
 function guardsParse(block: AnyJsAstNode): boolean {
   const parsesJson = block.descendants(calls).some((call) => {
-    const callee = memberCall(call.callee)
+    const callee = memberCall(call.callee, { literalKeys: true })
     return callee?.object === "JSON" && callee.member === "parse"
   })
   if (parsesJson) return true
@@ -80,7 +103,7 @@ export const noCatchReturnsFallback = defineRule({
     const body = clause.body
     if (body === undefined || body.descendants(throws).length > 0) return
     if (readsError(clause, context.model)) return
-    if (body.descendants(calls).some((call) => isLogCall(call.callee))) return
+    if (logs(body)) return
     const guarded = tryBlock(clause)
     if (guarded !== undefined && guardsParse(guarded)) return
     const hit = ownReturns(body).find((statement) => isEmptyValue(statement.argument))

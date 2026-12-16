@@ -63,3 +63,20 @@ export function emptyObject(): Record<string, string> {
     clearTimeout(timer)
   }
 }
+
+export function emptyTemplate(): string {
+  try {
+    return work()
+  } catch {
+    return ``
+  }
+}
+
+export async function unusedWarning(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const notify = () => console.warn("missing")
+    return []
+  }
+}

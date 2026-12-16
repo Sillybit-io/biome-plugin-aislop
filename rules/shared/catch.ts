@@ -8,8 +8,8 @@ import {
 } from "@biomejs/runtime/plugin"
 import { functionKinds } from "./syntax.ts"
 
-// A return inside a setter belongs to the setter too.
-const returnScopeKinds = new Set([
+/** Function kinds that own the returns and calls inside them; a setter counts too. */
+export const functionScopeKinds = new Set([
   ...functionKinds,
   "JS_SETTER_CLASS_MEMBER",
   "JS_SETTER_OBJECT_MEMBER",
@@ -22,7 +22,7 @@ export function ownReturns(block: JsBlockStatement): JsReturnStatement[] {
   return block.descendants(returnStatements).filter((statement) => {
     for (const ancestor of statement.ancestors()) {
       if (ancestor.kind === block.kind && ancestor.text === block.text) return true
-      if (returnScopeKinds.has(ancestor.kind)) return false
+      if (functionScopeKinds.has(ancestor.kind)) return false
     }
     return false
   })

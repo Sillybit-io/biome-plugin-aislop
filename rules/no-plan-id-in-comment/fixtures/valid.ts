@@ -21,3 +21,7 @@ export const mention = true
 export const format = (text: string) => text
 // The tables (T100x, AT27, T1234) are names
 export const tables = []
+// Retry later (see the queue (backoff)) and T27 stays outside
+export const later = true
+// An open note (T27 never closes
+export const open = true

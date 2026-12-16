@@ -14,5 +14,8 @@ export async function readHandled() {
   const thrown = await loadName().catch((error) => {
     throw new Error("could not load the name", { cause: error })
   })
-  return [empty, named, logged, passed, text, rows, settings, thrown]
+  const groupedName = await loadName().catch(() => (fallbackName))
+  const groupedCall = await loadName().catch((error) => (reportError(error)))
+  const groupedText = await loadName().catch(() => ("unknown"))
+  return [empty, named, logged, passed, text, rows, settings, thrown, groupedName, groupedCall, groupedText]
 }

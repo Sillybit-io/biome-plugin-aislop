@@ -17,3 +17,5 @@ export const config = {}
 export const titles = false
 // The queue drains in order (see X4 and P2)
 export const drains = true
+// Keep warm (T27 (cleanup))
+export const keepWarm = true

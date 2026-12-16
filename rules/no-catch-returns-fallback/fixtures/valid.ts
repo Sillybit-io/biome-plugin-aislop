@@ -90,3 +90,38 @@ export function nestedCallback(): string {
     return "queued"
   }
 }
+
+export function parsedByKey(text: string): string[] {
+  try {
+    return JSON["parse"](text)
+  } catch {
+    return []
+  }
+}
+
+export async function warnedByKey(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    console["warn"]("missing")
+    return []
+  }
+}
+
+export async function warnedInCallback(names: string[]): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    names.forEach((name) => console.warn("missing", name))
+    return []
+  }
+}
+
+export function templates(): string {
+  try {
+    return work()
+  } catch {
+    if (Math.random() > 0.5) return `guest`
+    return `guest-${Date.now()}`
+  }
+}
