@@ -7,7 +7,7 @@ const fixtures = join(import.meta.dir, "fixtures")
 const probe = join(fixtures, "probe-comments.ts")
 
 function lines(findings: { line: number }[]): number[] {
-  return findings.map((finding) => finding.line).sort((a, b) => a - b)
+  return findings.map((finding) => finding.line).sort((left, right) => left - right)
 }
 
 describe("forEachComment through a JS rule", () => {

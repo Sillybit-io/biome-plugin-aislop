@@ -1,4 +1,4 @@
-import type { AnyJsAstNode } from "@biomejs/runtime/plugin"
+import type { AnyJsAstNode, AnyJsExpression } from "@biomejs/runtime/plugin"
 
 export const functionKinds = new Set([
   "JS_FUNCTION_DECLARATION",
@@ -15,6 +15,57 @@ export const functionKinds = new Set([
 export function memberName(node: AnyJsAstNode | undefined): string | undefined {
   if (node?.kind !== "JS_STATIC_MEMBER_EXPRESSION") return undefined
   return node.member?.kind === "JS_NAME" ? node.member.valueToken : undefined
+}
+
+export function ungroup(expression: AnyJsExpression | undefined): AnyJsExpression | undefined {
+  let current = expression
+  while (current?.kind === "JS_PARENTHESIZED_EXPRESSION") current = current.expression
+  return current
+}
+
+/** The text of `"key"`, `'key'` or an untagged template without substitutions. */
+function staticKey(node: AnyJsExpression | undefined): string | undefined {
+  if (node?.kind === "JS_STRING_LITERAL_EXPRESSION") return node.valueToken?.slice(1, -1)
+  if (node?.kind !== "JS_TEMPLATE_EXPRESSION" || node.tag !== undefined) return undefined
+  const [chunk, ...rest] = node.elements
+  if (chunk === undefined) return ""
+  if (rest.length > 0 || chunk.kind !== "JS_TEMPLATE_CHUNK_ELEMENT") return undefined
+  return chunk.templateChunkToken
+}
+
+/** The member name of `object.member`, `object["member"]` or ``object[`member`]``. */
+export function propertyName(node: AnyJsAstNode | undefined): string | undefined {
+  if (node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") return staticKey(node.member)
+  return memberName(node)
+}
+
+/** The names in `object.member`; `loose` adds `(console.warn)` and ``console[`warn`]``. */
+export function memberCall(
+  callee: AnyJsExpression | undefined,
+  options: { loose?: boolean } = {},
+): { object: string; member: string } | undefined {
+  const loose = options.loose === true
+  const node = loose ? ungroup(callee) : callee
+  if (node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") {
+    if (!loose) return undefined
+  } else if (node?.kind !== "JS_STATIC_MEMBER_EXPRESSION") {
+    return undefined
+  }
+  const target = loose ? ungroup(node.object) : node.object
+  const object = target?.kind === "JS_IDENTIFIER_EXPRESSION" ? target.name?.valueToken : undefined
+  const member = propertyName(node)
+  if (object === undefined || member === undefined) return undefined
+  return { object, member }
+}
+
+const testFolders = new Set(["__tests__", "test", "tests", "e2e"])
+
+/** True for a `.test.` or `.spec.` file, or a file under a test folder. */
+export function isTestFile(path: string): boolean {
+  const folders = path.split(/[\\/]/)
+  const fileName = folders.pop() ?? ""
+  if (fileName.includes(".test.") || fileName.includes(".spec.")) return true
+  return folders.some((folder) => testFolders.has(folder))
 }
 
 /** The nearest function around `node`, or the module when it sits at the top level. */

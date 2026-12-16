@@ -16,3 +16,19 @@ export function clear(): void {}
 export const limit = 5 // EXACTLY five, not more
 // returns NONE when the list is empty.
 export const none = null
+// uses the SAME key as the reader
+export const key = "k"
+// runs ONCE per boot
+export const boot = 1
+// read THIS value, not the cached one
+export const fresh = 2
+// flush BEFORE the socket closes
+export const flush = 3
+// the FIRST entry wins
+export const first = 4
+// the LAST entry is dropped
+export const last = 5
+// keeps the CURRENT session
+export const session = 6
+// fetches the LATEST build
+export const build = 7

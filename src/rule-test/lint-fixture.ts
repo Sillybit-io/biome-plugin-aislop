@@ -31,10 +31,14 @@ function toFinding(diagnostic: RdjsonDiagnostic): Finding {
   return { rule, line: diagnostic.location?.range?.start?.line ?? 0 }
 }
 
-export async function lintFixture(pluginPath: string, fixture: string): Promise<Finding[]> {
+/** Lints `fixture` copied as `name`, so a rule that reads the file path sees that name. */
+export async function lintFixture(
+  pluginPath: string,
+  fixture: string,
+  name = basename(fixture),
+): Promise<Finding[]> {
   const dir = await mkdtemp(join(tmpdir(), "aislop-fixture-"))
   try {
-    const name = basename(fixture)
     await copyFile(fixture, join(dir, name))
     const config = { root: true, plugins: [resolve(pluginPath)] }
     await writeFile(join(dir, "biome.json"), JSON.stringify(config))

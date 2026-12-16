@@ -49,6 +49,34 @@ export function isMissing(path: string): boolean {
   }
 }
 
+export function isOlderThan(path: string, limit: number): boolean {
+  try {
+    return statSync(path).mtimeMs < limit
+  } catch {
+    return true
+  }
+}
+
+export function isOlderThanThenCleans(path: string, limit: number): boolean {
+  try {
+    return statSync(path).mtimeMs < limit
+  } catch {
+    return true
+  } finally {
+    work()
+  }
+}
+
+export function isOlderThanGrouped(path: string, limit: number): boolean {
+  try {
+    return (statSync(path).mtimeMs < limit)
+  } catch {
+    return (true)
+  } finally {
+    work()
+  }
+}
+
 export function nestedCallback(): null {
   try {
     work()

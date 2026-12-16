@@ -16,3 +16,7 @@ export const legacy = false
 export const tail = 1 // handled in scripts/build.cjs
 /* matches the shape in src/types/user.d.ts */
 export const shape = {}
+// parsed by the date helper (format-date.ts)
+export const dateHelper = "iso"
+// the token cache in session-store.tsx keeps it warm
+export const cache = true

@@ -1,0 +1,5 @@
+JsIdentifierBinding() as $name where {
+  $name <: r"[A-Za-z]",
+  not $name <: within JsImport(),
+  register_diagnostic(span=$name, message="aislop/noSingleLetterName: this name is one letter. Name what the value holds.", severity="info")
+}

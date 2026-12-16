@@ -10,9 +10,17 @@ describe("lintFixture", () => {
     const findings = await lintFixture(probe, join(fixtures, "debugger.js"))
     expect(findings).toHaveLength(25)
     expect(findings.every((finding) => finding.rule === "probe")).toBe(true)
-    expect(findings.map((finding) => finding.line).sort((a, b) => a - b)).toEqual(
+    expect(findings.map((finding) => finding.line).sort((left, right) => left - right)).toEqual(
       Array.from({ length: 25 }, (_, index) => index + 2),
     )
+  })
+
+  test("lints a fixture under the file name it is given", async () => {
+    const pathProbe = join(fixtures, "probe-path.ts")
+    const fixture = join(fixtures, "debugger.js")
+    const asTest = await lintFixture(pathProbe, fixture, "sample.test.js")
+    expect(asTest.map((finding) => finding.rule)).toEqual(["probe-path"])
+    expect(await lintFixture(pathProbe, fixture)).toEqual([])
   })
 
   test("throws Biome's parse failure instead of returning no findings", async () => {

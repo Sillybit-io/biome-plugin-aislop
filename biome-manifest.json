@@ -6,7 +6,9 @@
         "noAiAttribution": "./rules/no-ai-attribution/no-ai-attribution.ts",
         "noAssistantLeftover": "./rules/no-assistant-leftover/no-assistant-leftover.ts",
         "noBannerComment": "./rules/no-banner-comment/no-banner-comment.ts",
+        "noBooleanWrappedAssertion": "./rules/no-boolean-wrapped-assertion/no-boolean-wrapped-assertion.grit",
         "noCatchReportsSuccess": "./rules/no-catch-reports-success/no-catch-reports-success.ts",
+        "noCatchReturnsFallback": "./rules/no-catch-returns-fallback/no-catch-returns-fallback.ts",
         "noChangeNarration": "./rules/no-change-narration/no-change-narration.ts",
         "noCommentedOutCode": "./rules/no-commented-out-code/no-commented-out-code.ts",
         "noConstantAlias": "./rules/no-constant-alias/no-constant-alias.grit",
@@ -21,15 +23,19 @@
         "noGenericName": "./rules/no-generic-name/no-generic-name.grit",
         "noHandRolledEnvParser": "./rules/no-hand-rolled-env-parser/no-hand-rolled-env-parser.ts",
         "noHedgingComment": "./rules/no-hedging-comment/no-hedging-comment.ts",
+        "noLengthAboveZeroAssertion": "./rules/no-length-above-zero-assertion/no-length-above-zero-assertion.grit",
         "noLongCommentWall": "./rules/no-long-comment-wall/no-long-comment-wall.ts",
         "noNarratorComment": "./rules/no-narrator-comment/no-narrator-comment.ts",
         "noNotImplementedStub": "./rules/no-not-implemented-stub/no-not-implemented-stub.grit",
-        "noPlaceholderValue": "./rules/no-placeholder-value/no-placeholder-value.grit",
+        "noPlaceholderValue": "./rules/no-placeholder-value/no-placeholder-value.ts",
+        "noPlanIdInComment": "./rules/no-plan-id-in-comment/no-plan-id-in-comment.ts",
         "noProcessEnvWrite": "./rules/no-process-env-write/no-process-env-write.grit",
         "noRestatingComment": "./rules/no-restating-comment/no-restating-comment.ts",
         "noShoutingComment": "./rules/no-shouting-comment/no-shouting-comment.ts",
+        "noSingleLetterName": "./rules/no-single-letter-name/no-single-letter-name.grit",
         "noSilentCatch": "./rules/no-silent-catch/no-silent-catch.ts",
         "noStepComment": "./rules/no-step-comment/no-step-comment.ts",
+        "noSwallowedRejection": "./rules/no-swallowed-rejection/no-swallowed-rejection.grit",
         "noTautologicalAssertion": "./rules/no-tautological-assertion/no-tautological-assertion.grit",
         "noUncheckedFetchResponse": "./rules/no-unchecked-fetch-response/no-unchecked-fetch-response.ts",
         "noUntrackedTodo": "./rules/no-untracked-todo/no-untracked-todo.ts",
@@ -56,7 +62,8 @@
         "noFallbackInAssertion",
         "noFilePathInComment",
         "noConstantAlias",
-        "noProcessEnvWrite"
+        "noProcessEnvWrite",
+        "noBooleanWrappedAssertion"
       ],
       "strict": [
         "noChangeNarration",
@@ -90,7 +97,13 @@
         "noShoutingComment",
         "noHandRolledEnvParser",
         "noLongCommentWall",
-        "noFileSummaryComment"
+        "noFileSummaryComment",
+        "noSingleLetterName",
+        "noPlanIdInComment",
+        "noBooleanWrappedAssertion",
+        "noLengthAboveZeroAssertion",
+        "noSwallowedRejection",
+        "noCatchReturnsFallback"
       ]
     }
   }

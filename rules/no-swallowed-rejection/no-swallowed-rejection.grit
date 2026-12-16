@@ -1,0 +1,33 @@
+pattern empty_value() {
+  or {
+    `undefined`,
+    `null`,
+    `false`,
+    `""`,
+    `''`,
+    JsTemplateExpression(tag=., elements=[]),
+    JsArrayExpression(elements=[]),
+    JsObjectExpression(members=[]),
+    JsParenthesizedExpression(expression=empty_value())
+  }
+}
+
+pattern empty_callback() {
+  or {
+    JsArrowFunctionExpression(body=empty_value()),
+    JsParenthesizedExpression(expression=empty_callback())
+  }
+}
+
+pattern catch_method() {
+  or {
+    JsStaticMemberExpression(member=`catch`),
+    JsComputedMemberExpression(member=r"[\"'`]catch[\"'`]"),
+    JsParenthesizedExpression(expression=catch_method())
+  }
+}
+
+JsCallExpression(callee=catch_method(), arguments=$arguments) as $call where {
+  $arguments <: JsCallArguments(args=[empty_callback()]),
+  register_diagnostic(span=$call, message="aislop/noSwallowedRejection: this catch turns a rejection into an empty value and drops the error. Handle or log the error, or let it reject.", severity="warn")
+}

@@ -11,7 +11,7 @@ async function linesOf(rule: string, fixture: string): Promise<number[]> {
   return findings
     .filter((finding) => finding.rule === rule)
     .map((finding) => finding.line)
-    .sort((a, b) => a - b)
+    .sort((left, right) => left - right)
 }
 
 describe("isContinuationLine through a JS rule", () => {

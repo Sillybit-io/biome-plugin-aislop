@@ -2,29 +2,13 @@ import {
   type AnyJsExpression,
   ast,
   defineRule,
-  type JsBlockStatement,
   type JsCatchClause,
-  type JsReturnStatement,
   nodeKinds,
   registerDiagnostic,
-  type SemanticModel,
 } from "@biomejs/runtime/plugin"
+import { ownReturns, readsError, tryBody } from "../shared/catch.ts"
 
 const throwStatements = nodeKinds("JS_THROW_STATEMENT")
-const returnStatements = nodeKinds("JS_RETURN_STATEMENT")
-const errorBindings = nodeKinds("JS_IDENTIFIER_BINDING")
-const functionKinds = new Set([
-  "JS_FUNCTION_DECLARATION",
-  "JS_FUNCTION_EXPRESSION",
-  "JS_ARROW_FUNCTION_EXPRESSION",
-  "JS_METHOD_CLASS_MEMBER",
-  "JS_METHOD_OBJECT_MEMBER",
-  "JS_GETTER_CLASS_MEMBER",
-  "JS_GETTER_OBJECT_MEMBER",
-  "JS_SETTER_CLASS_MEMBER",
-  "JS_SETTER_OBJECT_MEMBER",
-  "JS_CONSTRUCTOR_CLASS_MEMBER",
-])
 const successFlags = new Set(["success", "ok"])
 const successStatuses = new Set(["ok", "success"])
 
@@ -64,30 +48,14 @@ function reportsSuccess(expression: AnyJsExpression | undefined): boolean {
   })
 }
 
-// Returns that belong to this block, not to a function nested inside it.
-function ownReturns(block: JsBlockStatement): JsReturnStatement[] {
-  return block.descendants(returnStatements).filter((statement) => {
-    for (const ancestor of statement.ancestors()) {
-      if (ancestor.kind === block.kind && ancestor.text === block.text) return true
-      if (functionKinds.has(ancestor.kind)) return false
-    }
-    return false
-  })
-}
-
-function readsError(clause: JsCatchClause, model: SemanticModel): boolean {
-  const pattern = clause.declaration?.binding
-  if (pattern === undefined) return false
-  const names =
-    pattern.kind === "JS_IDENTIFIER_BINDING" ? [pattern] : pattern.descendants(errorBindings)
-  return names.some((name) => (model.asBinding(name)?.allReads().length ?? 0) > 0)
-}
-
-// A predicate whose try block returns false uses `return true` in the catch to answer "it failed".
-function invertsPredicate(clause: JsCatchClause): boolean {
-  const tryBlock = clause.parent?.kind === "JS_TRY_STATEMENT" ? clause.parent.body : undefined
+// A predicate whose try block returns something other than `true`, such as `false` or a
+// comparison, uses `return true` in the catch as an answer, not as a success report.
+function isPredicate(clause: JsCatchClause): boolean {
+  const tryBlock = tryBody(clause)
   if (tryBlock === undefined) return false
-  return ownReturns(tryBlock).some((statement) => isLiteral(statement.argument, "false"))
+  return ownReturns(tryBlock).some(
+    (statement) => statement.argument !== undefined && !isLiteral(statement.argument, "true"),
+  )
 }
 
 export const noCatchReportsSuccess = defineRule({
@@ -99,7 +67,7 @@ export const noCatchReportsSuccess = defineRule({
     const returns = ownReturns(body)
     const success = returns.find((statement) => reportsSuccess(statement.argument))
     const plainTrue = returns.find((statement) => isLiteral(statement.argument, "true"))
-    const hit = success ?? (invertsPredicate(clause) ? undefined : plainTrue)
+    const hit = success ?? (isPredicate(clause) ? undefined : plainTrue)
     if (hit !== undefined) registerDiagnostic(hit, "warning", message)
   },
 })

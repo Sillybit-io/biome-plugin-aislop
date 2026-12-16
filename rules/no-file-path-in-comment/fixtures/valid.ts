@@ -23,6 +23,12 @@ export const disabled = 1
 // splits the path on / and drops the last part
 export const notes = true
 
+// runs on Node.js 22 and reads package.json at start
+// lints every *.ts and *.test.tsx file, and skips .d.ts files
+// loads "settings.ts" by name, then 'theme.tsx'
+// the old entry was helper.js, with config.json beside it
+export const bareNames = true
+
 /**
  * Loads a module.
  * @example

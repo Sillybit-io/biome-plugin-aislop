@@ -2,5 +2,5 @@
   "path": ["."],
   "gitignore": true,
   "threshold": 1,
-  "ignore": ["**/fixtures/**", "dist/**", "bun.lock"]
+  "ignore": ["**/fixtures/**", "dist/**", "bun.lock", ".agents/**", ".claude/**"]
 }

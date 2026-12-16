@@ -7,7 +7,7 @@ const fixture = (name: string) => join(import.meta.dir, "fixtures", name)
 
 test("noFillerJsDoc reports each filler JSDoc block once, at its line", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
-  const sorted = findings.toSorted((a, b) => a.line - b.line)
+  const sorted = findings.toSorted((left, right) => left.line - right.line)
   const lines = [1, 6, 8, 10, 12, 14, 16, 18, 20, 25]
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noFillerJsDoc", line })))
 })
