@@ -1,0 +1,10 @@
+or {
+  `expect($check).$matcher($bool)`,
+  `expect($check).not.$matcher($bool)`
+} as $call where {
+  $matcher <: r"toBe|toEqual|toStrictEqual",
+  $bool <: JsBooleanLiteralExpression(),
+  $check <: JsCallExpression(callee=JsStaticMemberExpression(member=$method)),
+  $method <: r"startsWith|endsWith|has",
+  register_diagnostic(span=$call, message="aislop/noBooleanWrappedAssertion: this assertion compares a check with true or false, so a failure shows neither value. Use a matcher that prints both, such as toContain.", severity="info")
+}

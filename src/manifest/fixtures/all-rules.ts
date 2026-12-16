@@ -140,3 +140,7 @@ export const n = items.length
 
 // Retry once before giving up (T27)
 export const retriedOnce = true
+
+test("wraps a check", () => {
+  expect(new Set(items).has(1)).toBe(true)
+})

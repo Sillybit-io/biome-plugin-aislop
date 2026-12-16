@@ -6,6 +6,7 @@
         "noAiAttribution": "./rules/no-ai-attribution/no-ai-attribution.ts",
         "noAssistantLeftover": "./rules/no-assistant-leftover/no-assistant-leftover.ts",
         "noBannerComment": "./rules/no-banner-comment/no-banner-comment.ts",
+        "noBooleanWrappedAssertion": "./rules/no-boolean-wrapped-assertion/no-boolean-wrapped-assertion.grit",
         "noCatchReportsSuccess": "./rules/no-catch-reports-success/no-catch-reports-success.ts",
         "noChangeNarration": "./rules/no-change-narration/no-change-narration.ts",
         "noCommentedOutCode": "./rules/no-commented-out-code/no-commented-out-code.ts",
@@ -58,7 +59,8 @@
         "noFallbackInAssertion",
         "noFilePathInComment",
         "noConstantAlias",
-        "noProcessEnvWrite"
+        "noProcessEnvWrite",
+        "noBooleanWrappedAssertion"
       ],
       "strict": [
         "noChangeNarration",
@@ -94,7 +96,8 @@
         "noLongCommentWall",
         "noFileSummaryComment",
         "noSingleLetterName",
-        "noPlanIdInComment"
+        "noPlanIdInComment",
+        "noBooleanWrappedAssertion"
       ]
     }
   }

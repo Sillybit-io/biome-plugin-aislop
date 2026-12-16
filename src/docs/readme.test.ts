@@ -65,7 +65,7 @@ test("every 🔴 rule ships in strict only", () => {
 })
 
 test("LICENSE holds the CC BY-ND 4.0 legal code", () => {
-  expect(read("LICENSE").startsWith("Attribution-NoDerivatives 4.0 International")).toBe(true)
+  expect(read("LICENSE")).toStartWith("Attribution-NoDerivatives 4.0 International")
 })
 
 test("package.json uses the CC-BY-ND-4.0 license id", () => {

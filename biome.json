@@ -4,6 +4,7 @@
     "./rules/no-ai-attribution/no-ai-attribution.ts",
     "./rules/no-assistant-leftover/no-assistant-leftover.ts",
     "./rules/no-banner-comment/no-banner-comment.ts",
+    "./rules/no-boolean-wrapped-assertion/no-boolean-wrapped-assertion.grit",
     "./rules/no-catch-reports-success/no-catch-reports-success.ts",
     "./rules/no-change-narration/no-change-narration.ts",
     "./rules/no-commented-out-code/no-commented-out-code.ts",
