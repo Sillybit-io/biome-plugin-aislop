@@ -1,9 +1,0 @@
-JsStringLiteralExpression() as $value where {
-  $value <: r"(?i)^[\"'](?:your[_-](?:[a-z0-9]+[_-])*?(?:api[_-]?key|key|token|secret|password|id|url|domain|email)(?:[_-]here)?|<your [^<>]+>|change[_-]?me|replace[_-]?me|xxx|https?://(?:api\.)?example\.com(?:[/?#:][^\"']*)?|https?://(?:your-domain\.com|your\.service\.com)(?:[/?#:][^\"']*)?|/path/to/[^\"']*|path/to/your[^\"']*)[\"']",
-  not $value <: within or {
-    JsPropertyObjectMember(name=$prop),
-    JsPropertyClassMember(name=$prop)
-  } where { $prop <: r"(?i)[\"']?(?:placeholder|example|hint|label|description)[\"']?" },
-  not $value <: within `new URL($_, $value)`,
-  register_diagnostic(span=$value, message="aislop/noPlaceholderValue: this string is a placeholder, not a real value. Read the value from config or the environment, or write the real one.", severity="warn")
-}
