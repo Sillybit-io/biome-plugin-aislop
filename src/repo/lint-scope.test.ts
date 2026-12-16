@@ -11,7 +11,12 @@ test("biome.json skips the rule and repo-check fixtures", () => {
   expect(biome.files?.includes).toContain("!src/**/fixtures")
 })
 
-test.each(["knip.json", ".jscpd.json"])("%s ignores every fixtures folder", (path) => {
-  const config = readJson(path) as { ignore?: string[] }
-  expect(config.ignore).toContain("**/fixtures/**")
-})
+test.each(["knip.json", ".jscpd.json"])(
+  "%s ignores fixtures and the agent skills install",
+  (path) => {
+    const config = readJson(path) as { ignore?: string[] }
+    expect(config.ignore).toContain("**/fixtures/**")
+    expect(config.ignore).toContain(".agents/**")
+    expect(config.ignore).toContain(".claude/**")
+  },
+)
