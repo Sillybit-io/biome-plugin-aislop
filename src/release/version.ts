@@ -14,8 +14,8 @@ export function isBump(value: string): value is Bump {
   return bumps.includes(value)
 }
 
-function compare(a: Version, b: Version): number {
-  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
+function compare(left: Version, right: Version): number {
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2]
 }
 
 function latestRelease(tags: string[]): Version {

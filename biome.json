@@ -26,6 +26,7 @@
     "./rules/no-process-env-write/no-process-env-write.grit",
     "./rules/no-restating-comment/no-restating-comment.ts",
     "./rules/no-shouting-comment/no-shouting-comment.ts",
+    "./rules/no-single-letter-name/no-single-letter-name.grit",
     "./rules/no-silent-catch/no-silent-catch.ts",
     "./rules/no-step-comment/no-step-comment.ts",
     "./rules/no-tautological-assertion/no-tautological-assertion.grit",

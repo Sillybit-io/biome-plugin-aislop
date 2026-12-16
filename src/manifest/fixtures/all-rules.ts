@@ -135,3 +135,5 @@ export function total(prices: number[]): number {
   const sum = prices.reduce((a, b) => a + b, 0)
   return sum
 }
+
+export const n = items.length

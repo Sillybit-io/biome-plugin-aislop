@@ -7,7 +7,7 @@ const fixture = (name: string) => join(import.meta.dir, "fixtures", name)
 
 test("noAiAttribution reports each credit comment once, at its line", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
-  const sorted = findings.toSorted((a, b) => a.line - b.line)
+  const sorted = findings.toSorted((left, right) => left.line - right.line)
   expect(sorted).toEqual(
     [1, 3, 5, 7, 9, 11, 13, 16, 18].map((line) => ({ rule: "noAiAttribution", line })),
   )

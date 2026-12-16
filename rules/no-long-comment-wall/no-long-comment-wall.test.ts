@@ -7,7 +7,7 @@ const fixture = (name: string) => join(import.meta.dir, "fixtures", name)
 
 test("noLongCommentWall reports each run of five or more `//` lines once, at its first line", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
-  const sorted = findings.toSorted((a, b) => a.line - b.line)
+  const sorted = findings.toSorted((left, right) => left.line - right.line)
   const lines = [2, 11, 20]
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noLongCommentWall", line })))
 })

@@ -10,7 +10,7 @@ describe("lintFixture", () => {
     const findings = await lintFixture(probe, join(fixtures, "debugger.js"))
     expect(findings).toHaveLength(25)
     expect(findings.every((finding) => finding.rule === "probe")).toBe(true)
-    expect(findings.map((finding) => finding.line).sort((a, b) => a - b)).toEqual(
+    expect(findings.map((finding) => finding.line).sort((left, right) => left - right)).toEqual(
       Array.from({ length: 25 }, (_, index) => index + 2),
     )
   })

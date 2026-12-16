@@ -8,7 +8,7 @@ const atLines = (lines: number[]) => lines.map((line) => ({ rule: "noPlaceholder
 
 test("noPlaceholderValue reports each marked line once", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
-  const sorted = findings.toSorted((a, b) => a.line - b.line)
+  const sorted = findings.toSorted((left, right) => left.line - right.line)
   expect(sorted).toEqual(atLines([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]))
 })
 
@@ -20,5 +20,5 @@ test("noPlaceholderValue skips example-domain addresses only in a test file", as
   const inTest = await lintFixture(rule, fixture("in-test-file.ts"), "sample.test.ts")
   expect(inTest).toEqual(atLines([3]))
   const findings = await lintFixture(rule, fixture("in-test-file.ts"))
-  expect(findings.toSorted((a, b) => a.line - b.line)).toEqual(atLines([1, 2, 3]))
+  expect(findings.toSorted((left, right) => left.line - right.line)).toEqual(atLines([1, 2, 3]))
 })

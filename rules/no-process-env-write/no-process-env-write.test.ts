@@ -7,7 +7,7 @@ const fixture = (name: string) => join(import.meta.dir, "fixtures", name)
 
 test("noProcessEnvWrite reports each runtime write to process.env once", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
-  const sorted = findings.toSorted((a, b) => a.line - b.line)
+  const sorted = findings.toSorted((left, right) => left.line - right.line)
   const lines = [5, 6, 7, 8, 9, 10, 11, 12, 14, 17]
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noProcessEnvWrite", line })))
 })

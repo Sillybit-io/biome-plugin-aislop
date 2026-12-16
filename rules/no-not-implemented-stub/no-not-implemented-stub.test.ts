@@ -7,7 +7,7 @@ const fixture = (name: string) => join(import.meta.dir, "fixtures", name)
 
 test("noNotImplementedStub reports each marked line once", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
-  const sorted = findings.toSorted((a, b) => a.line - b.line)
+  const sorted = findings.toSorted((left, right) => left.line - right.line)
   expect(sorted).toEqual([2, 6, 10, 15, 20].map((line) => ({ rule: "noNotImplementedStub", line })))
 })
 

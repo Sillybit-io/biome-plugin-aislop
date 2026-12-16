@@ -28,6 +28,7 @@
         "noProcessEnvWrite": "./rules/no-process-env-write/no-process-env-write.grit",
         "noRestatingComment": "./rules/no-restating-comment/no-restating-comment.ts",
         "noShoutingComment": "./rules/no-shouting-comment/no-shouting-comment.ts",
+        "noSingleLetterName": "./rules/no-single-letter-name/no-single-letter-name.grit",
         "noSilentCatch": "./rules/no-silent-catch/no-silent-catch.ts",
         "noStepComment": "./rules/no-step-comment/no-step-comment.ts",
         "noTautologicalAssertion": "./rules/no-tautological-assertion/no-tautological-assertion.grit",
@@ -90,7 +91,8 @@
         "noShoutingComment",
         "noHandRolledEnvParser",
         "noLongCommentWall",
-        "noFileSummaryComment"
+        "noFileSummaryComment",
+        "noSingleLetterName"
       ]
     }
   }

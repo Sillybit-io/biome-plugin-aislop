@@ -97,11 +97,11 @@ function firstToken(node: AnyJsAstNode): JsAstToken | undefined {
   return undefined
 }
 
-function sameToken(a: JsAstToken, b: JsAstToken): boolean {
+function sameToken(left: JsAstToken, right: JsAstToken): boolean {
   return (
-    a.kind === b.kind &&
-    a.text === b.text &&
-    triviaText(a.leadingTrivia()) === triviaText(b.leadingTrivia())
+    left.kind === right.kind &&
+    left.text === right.text &&
+    triviaText(left.leadingTrivia()) === triviaText(right.leadingTrivia())
   )
 }
 

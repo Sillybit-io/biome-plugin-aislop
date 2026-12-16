@@ -7,7 +7,7 @@ const fixture = (name: string) => join(import.meta.dir, "fixtures", name)
 
 test("noDatedHistoryComment reports each dated history comment once, at its line", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
-  const sorted = findings.toSorted((a, b) => a.line - b.line)
+  const sorted = findings.toSorted((left, right) => left.line - right.line)
   expect(sorted).toEqual([1, 3, 5, 7, 8].map((line) => ({ rule: "noDatedHistoryComment", line })))
 })
 
