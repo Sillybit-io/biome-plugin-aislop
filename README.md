@@ -176,7 +176,8 @@ check.
 ## Dogfood
 
 The rules were run on recent changes of a private TypeScript project. Counts and verdicts are in
-[docs/dogfood/first-run.md](docs/dogfood/first-run.md).
+[docs/dogfood/first-run.md](docs/dogfood/first-run.md). A second run, on one large pull request
+of a private TypeScript project, is in [docs/dogfood/second-run.md](docs/dogfood/second-run.md).
 
 ## Development
 
