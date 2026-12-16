@@ -1,4 +1,4 @@
-import type { AnyJsAstNode } from "@biomejs/runtime/plugin"
+import type { AnyJsAstNode, AnyJsExpression } from "@biomejs/runtime/plugin"
 
 export const functionKinds = new Set([
   "JS_FUNCTION_DECLARATION",
@@ -15,6 +15,18 @@ export const functionKinds = new Set([
 export function memberName(node: AnyJsAstNode | undefined): string | undefined {
   if (node?.kind !== "JS_STATIC_MEMBER_EXPRESSION") return undefined
   return node.member?.kind === "JS_NAME" ? node.member.valueToken : undefined
+}
+
+/** The object and member names of `object.member`, when the object is a plain identifier. */
+export function memberCall(
+  callee: AnyJsExpression | undefined,
+): { object: string; member: string } | undefined {
+  if (callee?.kind !== "JS_STATIC_MEMBER_EXPRESSION") return undefined
+  const object =
+    callee.object?.kind === "JS_IDENTIFIER_EXPRESSION" ? callee.object.name?.valueToken : undefined
+  const member = memberName(callee)
+  if (object === undefined || member === undefined) return undefined
+  return { object, member }
 }
 
 const testFolders = new Set(["__tests__", "test", "tests", "e2e"])

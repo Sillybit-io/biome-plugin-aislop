@@ -8,6 +8,7 @@
         "noBannerComment": "./rules/no-banner-comment/no-banner-comment.ts",
         "noBooleanWrappedAssertion": "./rules/no-boolean-wrapped-assertion/no-boolean-wrapped-assertion.grit",
         "noCatchReportsSuccess": "./rules/no-catch-reports-success/no-catch-reports-success.ts",
+        "noCatchReturnsFallback": "./rules/no-catch-returns-fallback/no-catch-returns-fallback.ts",
         "noChangeNarration": "./rules/no-change-narration/no-change-narration.ts",
         "noCommentedOutCode": "./rules/no-commented-out-code/no-commented-out-code.ts",
         "noConstantAlias": "./rules/no-constant-alias/no-constant-alias.grit",
@@ -101,7 +102,8 @@
         "noPlanIdInComment",
         "noBooleanWrappedAssertion",
         "noLengthAboveZeroAssertion",
-        "noSwallowedRejection"
+        "noSwallowedRejection",
+        "noCatchReturnsFallback"
       ]
     }
   }

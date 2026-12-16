@@ -150,3 +150,11 @@ test("only says the list is not empty", () => {
 })
 
 export const swallowed = Promise.resolve(items).catch(() => undefined)
+
+export function fallback(): number[] {
+  try {
+    return [items.length]
+  } catch {
+    return []
+  }
+}

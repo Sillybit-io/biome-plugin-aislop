@@ -2,29 +2,13 @@ import {
   type AnyJsExpression,
   ast,
   defineRule,
-  type JsBlockStatement,
   type JsCatchClause,
-  type JsReturnStatement,
   nodeKinds,
   registerDiagnostic,
-  type SemanticModel,
 } from "@biomejs/runtime/plugin"
+import { ownReturns, readsError } from "../shared/catch.ts"
 
 const throwStatements = nodeKinds("JS_THROW_STATEMENT")
-const returnStatements = nodeKinds("JS_RETURN_STATEMENT")
-const errorBindings = nodeKinds("JS_IDENTIFIER_BINDING")
-const functionKinds = new Set([
-  "JS_FUNCTION_DECLARATION",
-  "JS_FUNCTION_EXPRESSION",
-  "JS_ARROW_FUNCTION_EXPRESSION",
-  "JS_METHOD_CLASS_MEMBER",
-  "JS_METHOD_OBJECT_MEMBER",
-  "JS_GETTER_CLASS_MEMBER",
-  "JS_GETTER_OBJECT_MEMBER",
-  "JS_SETTER_CLASS_MEMBER",
-  "JS_SETTER_OBJECT_MEMBER",
-  "JS_CONSTRUCTOR_CLASS_MEMBER",
-])
 const successFlags = new Set(["success", "ok"])
 const successStatuses = new Set(["ok", "success"])
 
@@ -62,25 +46,6 @@ function reportsSuccess(expression: AnyJsExpression | undefined): boolean {
       successStatuses.has(unquote(value.valueToken) ?? "")
     )
   })
-}
-
-// Returns that belong to this block, not to a function nested inside it.
-function ownReturns(block: JsBlockStatement): JsReturnStatement[] {
-  return block.descendants(returnStatements).filter((statement) => {
-    for (const ancestor of statement.ancestors()) {
-      if (ancestor.kind === block.kind && ancestor.text === block.text) return true
-      if (functionKinds.has(ancestor.kind)) return false
-    }
-    return false
-  })
-}
-
-function readsError(clause: JsCatchClause, model: SemanticModel): boolean {
-  const pattern = clause.declaration?.binding
-  if (pattern === undefined) return false
-  const names =
-    pattern.kind === "JS_IDENTIFIER_BINDING" ? [pattern] : pattern.descendants(errorBindings)
-  return names.some((name) => (model.asBinding(name)?.allReads().length ?? 0) > 0)
 }
 
 // A predicate whose try block returns something other than `true`, such as `false` or a
