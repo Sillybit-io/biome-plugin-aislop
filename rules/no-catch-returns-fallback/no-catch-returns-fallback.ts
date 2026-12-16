@@ -3,13 +3,12 @@ import {
   type AnyJsExpression,
   ast,
   defineRule,
-  type JsCatchClause,
   nodeKinds,
   registerDiagnostic,
   type SemanticModel,
 } from "@biomejs/runtime/plugin"
-import { functionScopeKinds, ownReturns, readsError } from "../shared/catch.ts"
-import { memberCall, memberName, ungroup } from "../shared/syntax.ts"
+import { functionScopeKinds, ownReturns, readsError, tryBody } from "../shared/catch.ts"
+import { memberCall, propertyName, ungroup } from "../shared/syntax.ts"
 
 const calls = nodeKinds("JS_CALL_EXPRESSION")
 const throws = nodeKinds("JS_THROW_STATEMENT")
@@ -32,6 +31,7 @@ const callingMethods = new Set([
   "reduceRight",
   "some",
 ])
+const directCalls = new Set(["call", "apply"])
 // A local function called through a chain longer than this counts as never called.
 const maxCallDepth = 3
 
@@ -67,44 +67,51 @@ function isLogCall(callee: AnyJsExpression | undefined): boolean {
   return loggerObjects.has(call.object) && loggerMethods.has(call.member)
 }
 
-function parentOutsideGroups(node: AnyJsAstNode): AnyJsAstNode | undefined {
-  let parent = node.parent
-  while (parent?.kind === "JS_PARENTHESIZED_EXPRESSION") parent = parent.parent
-  return parent
+/** `node` with every group around it, as it stands among its parent's children. */
+function outerGroup(node: AnyJsAstNode): AnyJsAstNode {
+  let current = node
+  while (current.parent?.kind === "JS_PARENTHESIZED_EXPRESSION") current = current.parent
+  return current
 }
 
 /** The name a function is declared or stored under, as in `function f` or `const f = () => …`. */
 function boundName(fn: AnyJsAstNode): AnyJsAstNode | undefined {
   if (fn.kind === "JS_FUNCTION_DECLARATION") return fn.id
-  const clause = parentOutsideGroups(fn)
+  const clause = outerGroup(fn).parent
   const declarator = clause?.kind === "JS_INITIALIZER_CLAUSE" ? clause.parent : undefined
   if (declarator?.kind !== "JS_VARIABLE_DECLARATOR") return undefined
   return declarator.id?.kind === "JS_IDENTIFIER_BINDING" ? declarator.id : undefined
 }
 
+// The call that runs the function `node` gives: one that calls it where it stands or through
+// `.call` or `.apply`, or an array method that takes it as the callback, its first argument.
+function callerOf(node: AnyJsAstNode): AnyJsAstNode | undefined {
+  const outer = outerGroup(node)
+  const parent = outer.parent
+  if (parent?.kind === "JS_CALL_EXPRESSION") return parent
+  if (directCalls.has(propertyName(parent) ?? "")) {
+    const call = parent === undefined ? undefined : outerGroup(parent).parent
+    return call?.kind === "JS_CALL_EXPRESSION" ? call : undefined
+  }
+  const call = parent?.kind === "JS_CALL_ARGUMENT_LIST" ? parent.parent?.parent : undefined
+  if (call?.kind !== "JS_CALL_EXPRESSION") return undefined
+  if (!callingMethods.has(propertyName(ungroup(call.callee)) ?? "")) return undefined
+  return call.arguments?.args[0]?.text.trim() === outer.text.trim() ? call : undefined
+}
+
 type Scan = { block: AnyJsAstNode; model: SemanticModel }
 
-// A function inside the block runs with it only when called where it stands, passed to an
-// array method that calls it, or stored under a name the block calls. A callback handed to
-// any other call, such as `queue.push`, may never run.
+// A function inside the block runs with it only when a call runs it where it stands, or when
+// it is stored under a name and a call that runs with the block runs that name.
 function called(fn: AnyJsAstNode, scan: Scan, depth: number): boolean {
-  const parent = parentOutsideGroups(fn)
-  if (parent?.kind === "JS_CALL_EXPRESSION") return true
-  if (parent?.kind === "JS_CALL_ARGUMENT_LIST") {
-    const call = parent.parent?.parent
-    return (
-      call?.kind === "JS_CALL_EXPRESSION" &&
-      callingMethods.has(memberName(ungroup(call.callee)) ?? "")
-    )
-  }
+  if (callerOf(fn) !== undefined) return true
   const name = boundName(fn)
   if (name?.kind !== "JS_IDENTIFIER_BINDING" || depth >= maxCallDepth) return false
   const reads = scan.model.asBinding(name)?.allReads() ?? []
   return reads.some((read) => {
     const expression = read.syntax().parent
-    if (expression === undefined) return false
-    const call = parentOutsideGroups(expression)
-    return call?.kind === "JS_CALL_EXPRESSION" && runs(call, scan, depth + 1)
+    const call = expression === undefined ? undefined : callerOf(expression)
+    return call !== undefined && runs(call, scan, depth + 1)
   })
 }
 
@@ -125,18 +132,10 @@ function guardsParse(scan: Scan): boolean {
   })
   if (parsesJson) return true
   return scan.block.descendants(newExpressions).some((expression) => {
-    const callee = expression.callee
+    const callee = ungroup(expression.callee)
     const isUrl = callee?.kind === "JS_IDENTIFIER_EXPRESSION" && callee.name?.valueToken === "URL"
     return isUrl && runs(expression, scan)
   })
-}
-
-function tryBlock(clause: JsCatchClause): AnyJsAstNode | undefined {
-  const statement = clause.parent
-  if (statement?.kind === "JS_TRY_STATEMENT" || statement?.kind === "JS_TRY_FINALLY_STATEMENT") {
-    return statement.body
-  }
-  return undefined
 }
 
 export const noCatchReturnsFallback = defineRule({
@@ -151,7 +150,7 @@ export const noCatchReturnsFallback = defineRule({
       .descendants(calls)
       .some((call) => isLogCall(call.callee) && runs(call, inCatch))
     if (logs) return
-    const guarded = tryBlock(clause)
+    const guarded = tryBody(clause)
     if (guarded !== undefined && guardsParse({ block: guarded, model: context.model })) return
     const hit = ownReturns(body).find((statement) => isEmptyValue(statement.argument))
     if (hit !== undefined) registerDiagnostic(hit, "warning", message)

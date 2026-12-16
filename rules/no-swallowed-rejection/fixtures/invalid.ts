@@ -15,6 +15,12 @@ export async function readAll() {
   const twiceNull = await loadName().catch(() => ((null)))
   const twiceSettings = await loadName().catch(() => (({})))
   const groupedQuoted = await loadName().catch(() => (``))
+  const groupedArrow = await loadName().catch((() => null))
+  const twiceArrow = await loadName().catch(((() => (undefined))))
+  const groupedMethod = await (loadName().catch)(() => null)
+  const quotedMethod = await loadName()["catch"](() => null)
+  const templateMethod = await loadName()[`catch`]((() => []))
+  const optionalMethod = await loadName()?.catch(() => null)
   return [
     missing,
     nothing,
@@ -29,5 +35,11 @@ export async function readAll() {
     twiceNull,
     twiceSettings,
     groupedQuoted,
+    groupedArrow,
+    twiceArrow,
+    groupedMethod,
+    quotedMethod,
+    templateMethod,
+    optionalMethod,
   ]
 }

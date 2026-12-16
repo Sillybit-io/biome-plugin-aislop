@@ -28,6 +28,15 @@ export function ownReturns(block: JsBlockStatement): JsReturnStatement[] {
   })
 }
 
+/** The try block a catch clause guards, with or without a `finally`. */
+export function tryBody(clause: JsCatchClause): JsBlockStatement | undefined {
+  const statement = clause.parent
+  if (statement?.kind === "JS_TRY_STATEMENT" || statement?.kind === "JS_TRY_FINALLY_STATEMENT") {
+    return statement.body
+  }
+  return undefined
+}
+
 /** True when any name the catch clause binds is read. */
 export function readsError(clause: JsCatchClause, model: SemanticModel): boolean {
   const pattern = clause.declaration?.binding

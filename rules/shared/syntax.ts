@@ -33,6 +33,12 @@ function staticKey(node: AnyJsExpression | undefined): string | undefined {
   return chunk.templateChunkToken
 }
 
+/** The member name of `object.member`, `object["member"]` or ``object[`member`]``. */
+export function propertyName(node: AnyJsAstNode | undefined): string | undefined {
+  if (node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") return staticKey(node.member)
+  return memberName(node)
+}
+
 /** The names in `object.member`; `loose` adds `(console.warn)` and ``console[`warn`]``. */
 export function memberCall(
   callee: AnyJsExpression | undefined,
@@ -47,8 +53,7 @@ export function memberCall(
   }
   const target = loose ? ungroup(node.object) : node.object
   const object = target?.kind === "JS_IDENTIFIER_EXPRESSION" ? target.name?.valueToken : undefined
-  const member =
-    node.kind === "JS_COMPUTED_MEMBER_EXPRESSION" ? staticKey(node.member) : memberName(node)
+  const member = propertyName(node)
   if (object === undefined || member === undefined) return undefined
   return { object, member }
 }

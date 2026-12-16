@@ -110,3 +110,61 @@ export async function throwKeptForLater(): Promise<string[]> {
     return []
   }
 }
+
+export async function warnedAsThisArg(names: string[]): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    names.forEach(() => {}, () => console.warn("missing"))
+    return []
+  }
+}
+
+export async function namedWarnAsThisArg(names: string[]): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const notify = () => console.warn("missing")
+    names.forEach(() => {}, notify)
+    return []
+  }
+}
+
+export async function namedWarnStored(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const queue: Array<() => void> = []
+    const notify = () => console.warn("missing")
+    queue.push(notify)
+    return []
+  }
+}
+
+export async function parseAsThisArg(text: string): Promise<string[]> {
+  try {
+    ;[text].forEach(() => {}, () => JSON.parse(text))
+    return await fetchNames()
+  } catch {
+    return []
+  }
+}
+
+export async function throwAsThisArg(names: string[]): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    names.forEach(() => {}, () => {
+      throw new Error("could not fetch names")
+    })
+    return []
+  }
+}
+
+export function otherConstructor(text: string): string {
+  try {
+    return new (Date)(text).toISOString()
+  } catch {
+    return ""
+  }
+}

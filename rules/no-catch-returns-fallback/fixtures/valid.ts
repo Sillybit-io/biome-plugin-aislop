@@ -186,3 +186,87 @@ export function templates(): string {
     return `guest-${Date.now()}`
   }
 }
+
+export function groupedUrl(text: string): string {
+  try {
+    return new (URL)(text).host
+  } catch {
+    return ""
+  }
+}
+
+export function twiceGroupedUrlThenCleans(text: string): string {
+  try {
+    return new ((URL))(text).host
+  } catch {
+    return ""
+  } finally {
+    work()
+  }
+}
+
+export async function warnedByName(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const notify = (message: string) => console.warn(message)
+    ;["missing"].forEach(notify)
+    return []
+  }
+}
+
+export async function warnedByDeclaredName(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    function notify(message: string): void {
+      console.warn(message)
+    }
+    ;["missing"].forEach((notify))
+    return []
+  }
+}
+
+export async function warnedByNameInOtherCalls(names: string[]): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const notify = (name: string) => console.warn("missing", name)
+    names["map"](notify)
+    ;(names.filter)(notify)
+    names?.some(notify)
+    return []
+  }
+}
+
+export async function warnedThroughNestedName(): Promise<string[]> {
+  try {
+    return await fetchNames()
+  } catch {
+    const notify = () => console.warn("missing")
+    const notifyAll = () => [1].forEach(notify)
+    notifyAll.call(undefined)
+    return []
+  }
+}
+
+export function parsedByName(text: string): string[] {
+  try {
+    const parse = (input: string) => JSON.parse(input)
+    return [text].flatMap(parse)
+  } catch {
+    return []
+  }
+}
+
+export function rethrowsByName(names: string[]): string[] {
+  try {
+    return [work()]
+  } catch {
+    const fail = () => {
+      throw new Error("work failed")
+    }
+    names.forEach(fail)
+    return []
+  }
+}

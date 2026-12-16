@@ -13,6 +13,12 @@ test("noCatchReportsSuccess reports each catch that drops the error and returns 
   )
 })
 
-test("noCatchReportsSuccess ignores failures, read errors, rethrows, inverted predicates and nested returns", async () => {
+test("noCatchReportsSuccess still reports a try-finally whose try block returns only true or nothing", async () => {
+  expect(await lintFixture(rule, fixture("invalid-finally.ts"))).toEqual(
+    [8, 18].map((line) => ({ rule: "noCatchReportsSuccess", line })),
+  )
+})
+
+test("noCatchReportsSuccess ignores failures, read errors, rethrows, inverted predicates and nested returns, with or without finally", async () => {
   expect(await lintFixture(rule, fixture("valid.ts"))).toEqual([])
 })

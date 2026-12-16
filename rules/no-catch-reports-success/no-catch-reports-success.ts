@@ -6,7 +6,7 @@ import {
   nodeKinds,
   registerDiagnostic,
 } from "@biomejs/runtime/plugin"
-import { ownReturns, readsError } from "../shared/catch.ts"
+import { ownReturns, readsError, tryBody } from "../shared/catch.ts"
 
 const throwStatements = nodeKinds("JS_THROW_STATEMENT")
 const successFlags = new Set(["success", "ok"])
@@ -51,7 +51,7 @@ function reportsSuccess(expression: AnyJsExpression | undefined): boolean {
 // A predicate whose try block returns something other than `true`, such as `false` or a
 // comparison, uses `return true` in the catch as an answer, not as a success report.
 function isPredicate(clause: JsCatchClause): boolean {
-  const tryBlock = clause.parent?.kind === "JS_TRY_STATEMENT" ? clause.parent.body : undefined
+  const tryBlock = tryBody(clause)
   if (tryBlock === undefined) return false
   return ownReturns(tryBlock).some(
     (statement) => statement.argument !== undefined && !isLiteral(statement.argument, "true"),
