@@ -1,0 +1,14 @@
+`$promise.catch($callback)` as $call where {
+  $callback <: JsArrowFunctionExpression(body=$body),
+  $body <: or {
+    `undefined`,
+    `null`,
+    `false`,
+    `""`,
+    `''`,
+    JsTemplateExpression(elements=[]),
+    JsArrayExpression(elements=[]),
+    JsParenthesizedExpression(expression=JsObjectExpression(members=[]))
+  },
+  register_diagnostic(span=$call, message="aislop/noSwallowedRejection: this catch turns a rejection into an empty value and drops the error. Handle or log the error, or let it reject.", severity="warn")
+}

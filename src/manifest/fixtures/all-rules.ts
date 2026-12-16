@@ -148,3 +148,5 @@ test("wraps a check", () => {
 test("only says the list is not empty", () => {
   expect(items.length).toBeGreaterThan(0)
 })
+
+export const swallowed = Promise.resolve(items).catch(() => undefined)
