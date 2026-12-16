@@ -7,7 +7,6 @@ import {
 } from "@biomejs/runtime/plugin"
 import { isTestFile } from "../shared/syntax.ts"
 
-// Each pattern matches the whole literal, quotes included, as the GritQL version did.
 const placeholder =
   /^["'](?:your[_-](?:[a-z0-9]+[_-])*?(?:api[_-]?key|key|token|secret|password|id|url|domain|email)(?:[_-]here)?|<your [^<>]+>|change[_-]?me|replace[_-]?me|xxx|https?:\/\/(?:your-domain\.com|your\.service\.com)(?:[/?#:][^"']*)?|\/path\/to\/[^"']*|path\/to\/your[^"']*)["']$/i
 // The reserved example domain. Tests use it on purpose, so it passes in a test file.
@@ -17,7 +16,6 @@ const exampleKey = /^["']?(?:placeholder|example|hint|label|description)["']?$/i
 const message =
   "aislop/noPlaceholderValue: this string is a placeholder, not a real value. Read the value from config or the environment, or write the real one."
 
-// True inside the value of a `placeholder`, `example`, `hint`, `label` or `description` member.
 function inExampleMember(literal: JsStringLiteralExpression): boolean {
   return literal.ancestors().some((node) => {
     if (node.kind !== "JS_PROPERTY_OBJECT_MEMBER" && node.kind !== "JS_PROPERTY_CLASS_MEMBER") {
