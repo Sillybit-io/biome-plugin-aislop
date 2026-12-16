@@ -1,6 +1,6 @@
 {
   "name": "biome-plugin-aislop",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "type": "module",
   "license": "CC-BY-ND-4.0",
   "exports": {
