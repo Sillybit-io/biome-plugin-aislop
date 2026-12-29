@@ -241,3 +241,45 @@ test("a list only reordered, or a copy of it changed", () => {
   Object.assign(loaded, { extra: 1 }).slice().pop()
   for (const row of loaded) expect(row.total).toBe(3)
 })
+
+declare function loadGroups(): Row[][]
+
+test("an indexed list that a list of another width leaves alone", () => {
+  const groups = loadGroups()
+  const one: Row[][] = [[]]
+  const none: Row[][] = []
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, [[]])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, [...one])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, [...none, []])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, [...[...one]])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, { ...[...one] })
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(rows).toHaveLength(2)
+  Object.assign(rows, [...load()])
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("an indexed list next to another key that reads like its number", () => {
+  const groups = loadGroups()
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, { "0x1": [] })
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, { "1.0": [] })
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, { ["0x1"]: [] })
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, { 0x0: [], 1.5: [], 0x10: [] })
+  for (const row of groups[1]) expect(row.total).toBe(3)
+})

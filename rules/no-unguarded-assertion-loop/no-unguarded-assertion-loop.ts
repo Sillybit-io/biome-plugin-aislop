@@ -57,6 +57,7 @@ const listMethods = new Set([
   "toSorted",
   "toReversed",
 ])
+const indexKey = /^\d+$/
 const keyEscapes = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|([\s\S]))/g
 const controlEscapes = new Map([
   ["b", "\b"],
@@ -158,27 +159,53 @@ function writesKey(node: AnyJsAstNode, model: SemanticModel): boolean {
   return call !== undefined && writerName(call, model) !== undefined
 }
 
-/** The keys that `expression` holds. A key that only a run can tell is undefined. */
-function heldKeys(
+/** The name that `expression` is, with every use of it. */
+function readName(expression: AnyJsAstNode | undefined, model: SemanticModel) {
+  const node = unwrap(expression)
+  if (node?.kind !== "JS_IDENTIFIER_EXPRESSION" || node.name === undefined) return undefined
+  const uses = model.binding(node.name)?.allReferences() ?? []
+  return { text: node.name.text, uses: uses.map((use) => use.syntax()) }
+}
+
+/** The number of items in a list, or Infinity when only a run can tell it. */
+function itemCount(
   expression: AnyJsAstNode | undefined,
   model: SemanticModel,
-  seen: readonly string[] = [],
-): (string | undefined)[] {
-  const holder = unwrap(expression)
-  const names = [...seen]
-  if (holder?.kind === "JS_IDENTIFIER_EXPRESSION" && holder.name !== undefined) {
-    const uses = model.binding(holder.name)?.allReferences() ?? []
-    const isWritten = uses.some((use) => writesKey(use.syntax(), model))
-    if (isWritten || seen.includes(holder.name.text)) return [undefined]
-    names.push(holder.name.text)
+  seen: readonly string[],
+): number {
+  const list = constantValue(expression, model)
+  const name = readName(expression, model)
+  const isChanged = name?.uses.some((use) => writesKey(use, model) || resizes(use, [], model))
+  if (list?.kind !== "JS_ARRAY_EXPRESSION" || isChanged || seen.includes(name?.text ?? "")) {
+    return Number.POSITIVE_INFINITY
   }
-  const source = constantValue(holder, model)
-  if (source?.kind === "JS_ARRAY_EXPRESSION") return source.elements.map((_item, at) => String(at))
-  if (source?.kind !== "JS_OBJECT_EXPRESSION") return [undefined]
-  return source.members.flatMap((member) =>
+  const names = name === undefined ? seen : [...seen, name.text]
+  return list.elements
+    .map((item) => (item.kind === "JS_SPREAD" ? itemCount(item.argument, model, names) : 1))
+    .reduce((total, count) => total + count, 0)
+}
+
+/** True when `expression` holds `key` for a copy, or when only a run can tell. */
+function canHold(
+  expression: AnyJsAstNode | undefined,
+  key: string,
+  model: SemanticModel,
+  seen: readonly string[] = [],
+): boolean {
+  const source = constantValue(expression, model)
+  const isList = source?.kind === "JS_ARRAY_EXPRESSION"
+  // Copying the keys of a list leaves out its `length`.
+  if (isList && key === "length") return false
+  const name = readName(expression, model)
+  if (seen.includes(name?.text ?? "")) return true
+  if (name?.uses.some((use) => writesKey(use, model))) return true
+  if (isList) return indexKey.test(key) && Number(key) < itemCount(expression, model, seen)
+  if (source?.kind !== "JS_OBJECT_EXPRESSION") return true
+  const names = name === undefined ? seen : [...seen, name.text]
+  return source.members.some((member) =>
     member.kind === "JS_SPREAD"
-      ? heldKeys(member.argument, model, names)
-      : [objectKey(member, model)],
+      ? canHold(member.argument, key, model, names)
+      : (objectKey(member, model) ?? key) === key,
   )
 }
 
@@ -188,16 +215,18 @@ function objectKey(member: AnyJsObjectMember, model: SemanticModel): string | un
   const { name } = member
   if (name?.kind === "JS_COMPUTED_MEMBER_NAME") return constantKey(name.expression, model)
   if (name?.kind !== "JS_LITERAL_MEMBER_NAME") return undefined
+  // A number names the key of its value: `0x1`, `1.0` and `1n` are all `"1"`.
+  if (/^[\d.]/.test(name.text)) return String(Number(name.text.replace(/_|n$/g, "")))
   return decodeKey(name.text.replace(/^(["'])(.*)\1$/s, "$2"))
 }
 
-/** The keys that a call such as `Object.assign(node, { key })` writes on its first argument. */
-function writtenKeys(call: JsCallExpression, model: SemanticModel): (string | undefined)[] {
+/** True when a call such as `Object.assign(node, { key })` can write `key` on its first argument. */
+function canWrite(call: JsCallExpression, key: string, model: SemanticModel): boolean {
   const writer = writerName(call, model)
-  if (writer === undefined) return []
+  if (writer === undefined) return false
   const [, ...others] = call.arguments?.args ?? []
-  if (keyWriters.has(writer)) return [constantKey(others[0], model)]
-  return others.flatMap((other) => heldKeys(other, model))
+  if (keyWriters.has(writer)) return (constantKey(others[0], model) ?? key) === key
+  return others.some((other) => canHold(other, key, model))
 }
 
 /** True when a call returns its first argument, as `Object.assign` and a borrowed `sort` do. */
@@ -216,7 +245,7 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], model: Semanti
   }
   const [next, ...rest] = names
   const written = next ?? "length"
-  const isIndex = next !== undefined && /^\d+$/.test(next)
+  const isIndex = next !== undefined && indexKey.test(next)
   // A changed list can hold another item at the same index, even when it keeps its size.
   const isChangedBy = (method = "") =>
     (next === undefined && resizingMethods.has(method)) ||
@@ -224,7 +253,7 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], model: Semanti
   if (parent.kind === "JS_CALL_ARGUMENT_LIST") {
     const call = callOn(node)
     if (call === undefined) return false
-    if (writtenKeys(call, model).some((key) => (key ?? written) === written)) return true
+    if (canWrite(call, written, model)) return true
     if (isChangedBy(borrowedMethod(call))) return true
     return returnsArgument(call, model) && resizes(call, names, model)
   }
@@ -348,7 +377,7 @@ function readEmpty(
     if (lookupMethods.has(name ?? "")) return "missing"
     return listMethods.has(name ?? "") ? "list" : "other"
   }
-  if (owner === "list") return /^\d+$/.test(name ?? "0") ? "missing" : "other"
+  if (owner === "list") return indexKey.test(name ?? "0") ? "missing" : "other"
   const isOptional =
     member.kind === "JS_STATIC_MEMBER_EXPRESSION"
       ? member.operatorToken === "?."
