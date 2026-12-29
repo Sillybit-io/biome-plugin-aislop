@@ -16,7 +16,7 @@
         "noDoubleAssertion": "./rules/no-double-assertion/no-double-assertion.grit",
         "noElidedCode": "./rules/no-elided-code/no-elided-code.ts",
         "noEmojiInComment": "./rules/no-emoji-in-comment/no-emoji-in-comment.ts",
-        "noFallbackInAssertion": "./rules/no-fallback-in-assertion/no-fallback-in-assertion.grit",
+        "noFallbackInAssertion": "./rules/no-fallback-in-assertion/no-fallback-in-assertion.ts",
         "noFilePathInComment": "./rules/no-file-path-in-comment/no-file-path-in-comment.ts",
         "noFileSummaryComment": "./rules/no-file-summary-comment/no-file-summary-comment.ts",
         "noFillerJsDoc": "./rules/no-filler-js-doc/no-filler-js-doc.ts",

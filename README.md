@@ -100,8 +100,11 @@ file and adds `noDoubleAssertion`, which is in `strict` only, outside test files
 
 A rule listed this way must not also come from a preset, or the preset still runs it on every file.
 
-The file of `noSwallowedRejection` is now a `.ts` file. If you list that rule by its path, change
-`no-swallowed-rejection.grit` to `no-swallowed-rejection.ts`. Presets need no change.
+The files of two rules are now `.ts` files. If you list one of these rules by its path, change the
+file name. Presets need no change.
+
+- `noSwallowedRejection`: `no-swallowed-rejection.grit` is now `no-swallowed-rejection.ts`.
+- `noFallbackInAssertion`: `no-fallback-in-assertion.grit` is now `no-fallback-in-assertion.ts`.
 
 ### Biome rules that pair well
 
@@ -150,7 +153,7 @@ smallest preset that holds the rule; `strict` holds every rule.
 | `noUncheckedFetchResponse` | strict | warning | 🔴 | In one function, a global `fetch` response read with `.json()`, `.text()`, `.blob()` or `.arrayBuffer()` while the function reads no `.ok` or `.status`. | Any `.ok` or `.status` read in the same function passes. A helper that checks the status in another function still reports. |
 | `noDatedHistoryComment` | recommended | information | 🟡 | A comment that holds an ISO date (`YYYY-MM-DD`) next to an event or decision word: CI, production, incident, outage, decision, broke, failed, regression and the like. | A date alone passes. Skips copyright and license lines, `@since` and `@deprecated` tags, and dates inside URLs or quotes. |
 | `noValueHistoryInComment` | recommended | information | 🟡 | A comment that records an earlier value or version: "was" before a number or quoted value, "(was ...)", "used to be", "changed from ... to", "previously" before a value, or a version followed by did, checked, returned or sent. | "was" before a word passes, so `// the token was validated above` passes. |
-| `noFallbackInAssertion` | recommended | warning | 🟡 | A `??` fallback, or a ternary with a literal arm, inside an `expect(...)` assertion: the `expect` argument or the matcher argument of the same chain. | The only rule that looks at `??`. Fallbacks in test setup, in helpers and in `const` lines before `expect` pass. |
+| `noFallbackInAssertion` | recommended | warning | 🟡 | A `??` fallback, or a ternary with a literal arm, inside an `expect(...)` assertion: the `expect` argument or the matcher argument of the same chain. | The only rule that looks at `??`. Fallbacks in test setup, in helpers and in `const` lines before `expect` pass. A matcher argument that picks one of two literals by a fixed test case passes too: the choice reads a `const` item, or a tuple slot, of a `for...of` over an inline array whose items for that name are all literals. It may read the value itself, compare it with a literal, or read a `const` that holds that comparison. A named case list, an object case and `test.each` still report. |
 | `noFilePathInComment` | recommended | information | 🟡 | A comment that names a source file by a relative path with an extension (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.json`), or a backticked file name with one of those extensions, or a bare file name ending in `.ts`, `.tsx`, `.jsx`, `.mjs` or `.cjs`, such as `(format-date.ts)`. | Skips `@see` and `{@link}` tags, URLs, `/// <reference>` directives, tool directives, JSDoc examples and package names such as `@scope/pkg`. A bare `.js` or `.json` name, a quoted name and a glob such as `*.ts` pass, so `Node.js` and `package.json` pass. |
 | `noConstantAlias` | recommended | information | 🟡 | A `const` whose name and value are both SCREAMING_CASE identifiers, so it only renames another constant. | Member access, calls, other expressions, destructuring and lower-case names pass. |
 | `noProcessEnvWrite` | recommended | warning | 🟡 | A runtime write to `process.env`: `=`, `\|\|=`, `??=` or `&&=` on a key, `delete process.env.X`, or `Object.assign(process.env, ...)`. | Reads pass. Skips writes inside `beforeAll`, `beforeEach`, `afterAll` and `afterEach` callbacks. |
