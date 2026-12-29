@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { isBump, nextVersion, withVersion } from "./version.ts"
+import { isBump, releaseVersions, withVersion } from "./version.ts"
 
 const repo = join(import.meta.dir, "..", "..")
 const packageJson = readFileSync(join(repo, "package.json"), "utf8")
@@ -11,7 +11,7 @@ test.each([
   ["minor", "0.1.0"],
   ["major", "1.0.0"],
 ] as const)("with no release tag, %s gives %s", (bump, version) => {
-  expect(nextVersion([], bump)).toBe(version)
+  expect(releaseVersions([], bump)).toEqual({ version, previousTag: "" })
 })
 
 test.each([
@@ -19,15 +19,28 @@ test.each([
   ["minor", "1.5.0"],
   ["major", "2.0.0"],
 ] as const)("from v1.4.2, %s gives %s", (bump, version) => {
-  expect(nextVersion(["v1.4.2"], bump)).toBe(version)
+  expect(releaseVersions(["v1.4.2"], bump)).toEqual({ version, previousTag: "v1.4.2" })
 })
 
 test("the highest release tag wins, compared by number", () => {
-  expect(nextVersion(["v0.9.0", "v0.10.0", "v0.2.5", ""], "patch")).toBe("0.10.1")
+  expect(releaseVersions(["v0.9.0", "v0.10.0", "v0.2.5", ""], "patch")).toEqual({
+    version: "0.10.1",
+    previousTag: "v0.10.0",
+  })
 })
 
 test("tags that are not plain release versions are skipped", () => {
-  expect(nextVersion(["v2.0.0-rc.1", "latest", "1.5.0", "v01.0.0", "v3.0"], "patch")).toBe("0.0.1")
+  expect(releaseVersions(["v2.0.0-rc.1", "latest", "1.5.0", "v01.0.0", "v3.0"], "patch")).toEqual({
+    version: "0.0.1",
+    previousTag: "",
+  })
+})
+
+test("v0.0.0 is a previous release when the tag exists", () => {
+  expect(releaseVersions(["v0.0.0"], "patch")).toEqual({
+    version: "0.0.1",
+    previousTag: "v0.0.0",
+  })
 })
 
 test("only patch, minor and major are bumps", () => {
