@@ -421,3 +421,103 @@ test("an indexed list next to a reordered list or a changed copy", () => {
   Object.assign(groups, [...one])
   for (const row of groups[1]) expect(row.total).toBe(3)
 })
+
+test("a list that keeps or gets a filled item through a logical assignment", () => {
+  const [first, second, third, fourth, fifth, sixth] = Array.from({ length: 6 }, loadNumbers)
+  const added: number[] = []
+  const kept: (number | undefined)[] = [1]
+  const truthy: (number | undefined)[] = [1]
+  const empty: (number | null | undefined)[] = [null]
+  const changed: (number | undefined)[] = [1]
+  const other: (number | undefined)[] = [1]
+  let size = first.length
+  added[0] ??= 1
+  for (const row of added) expect(row).toBe(1)
+  expect(first.map((x) => x)).toEqual([...added])
+  for (const row of first) expect(row).toBe(1)
+  kept[0] ??= undefined
+  expect(second.map((x) => x)).toEqual([...kept])
+  for (const row of second) expect(row).toBe(1)
+  truthy[0] ||= undefined
+  expect(third.map((x) => x)).toEqual([...truthy])
+  for (const row of third) expect(row).toBe(1)
+  empty[0] &&= undefined as never
+  expect(fourth.map((x) => x)).toEqual([...empty])
+  for (const row of fourth) expect(row).toBe(1)
+  changed[0] &&= 2
+  expect(fifth.map((x) => x)).toEqual([...changed])
+  for (const row of fifth) expect(row).toBe(1)
+  size &&= (other[0] = 2)
+  expect(sixth.map((x) => x)).toEqual([...other])
+  for (const row of sixth) expect(row).toBe(1)
+})
+
+test("a list that keeps its length or another item after a delete", () => {
+  const [first, second, third, fourth, fifth] = Array.from({ length: 5 }, loadNumbers)
+  const removed = [1]
+  const called = [1]
+  const partly = [1, 2]
+  const beyond = [1]
+  const copied = [1]
+  delete removed[0]
+  for (const row of removed) expect(row).toBeUndefined()
+  expect(first).toStrictEqual([...removed])
+  for (const row of first) expect(row).toBe(1)
+  Reflect.deleteProperty(called, "0")
+  expect(second).toStrictEqual([...called])
+  for (const row of second) expect(row).toBe(1)
+  Reflect.deleteProperty(partly, "0")
+  expect(third).toEqual([...partly])
+  for (const row of third) expect(row).toBe(1)
+  Reflect.deleteProperty(beyond, 1)
+  expect(fourth).toEqual([...beyond])
+  for (const row of fourth) expect(row).toBe(1)
+  Object.assign(copied, removed)
+  expect(fifth).toEqual([...copied])
+  for (const row of fifth) expect(row).toBe(1)
+})
+
+test("a list with a filled item behind a gap", () => {
+  const [first, second, third, fourth, fifth, sixth] = Array.from({ length: 6 }, loadNumbers)
+  const spaced: number[] = []
+  const large: number[] = []
+  const strict: (number | undefined)[] = []
+  const partly: number[] = []
+  const called: number[] = []
+  const defined: number[] = []
+  spaced[1] = 1
+  for (const row of spaced) expect(row).not.toBe(2)
+  expect(first.map((x) => x)).toEqual([...spaced])
+  for (const row of first) expect(row).toBe(1)
+  large[4_000_000_000] = 1
+  large.reverse()
+  expect(second).toEqual(large)
+  for (const row of second) expect(row).toBe(1)
+  strict[1] = undefined
+  expect(third).toStrictEqual([...strict])
+  for (const row of third) expect(row).toBe(1)
+  partly[1] = 1
+  partly[3] = 1
+  delete partly[3]
+  expect(fourth).toEqual([...partly])
+  for (const row of fourth) expect(row).toBe(1)
+  Reflect.set(called, 2, 1)
+  expect(fifth).toEqual([...called])
+  for (const row of fifth) expect(row).toBe(1)
+  Object.defineProperty(defined, 1, { value: 1 })
+  expect(sixth).toEqual([...defined])
+  for (const row of sixth) expect(row).toBe(1)
+})
+
+test("a list that a logical assignment leaves alone after the check", () => {
+  let loaded = load()
+  expect(loaded).toHaveLength(2)
+  loaded ??= []
+  loaded ||= []
+  loaded.length ??= 0
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  report.items ??= []
+  report["items"] ||= []
+  for (const row of report.items) expect(row.total).toBe(3)
+})

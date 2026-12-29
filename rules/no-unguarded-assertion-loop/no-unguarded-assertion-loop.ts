@@ -21,6 +21,32 @@ import {
   staticText,
   unwrap,
 } from "../shared/syntax.ts"
+import {
+  anyValue,
+  canHaveItem,
+  changeAnywhere,
+  changeRange,
+  copyItems,
+  countFilled,
+  fillItems,
+  hole,
+  type Item,
+  type ItemChange,
+  type Items,
+  isLikeEmpty,
+  joinItems,
+  lengthOf,
+  logicalChange,
+  loseItems,
+  moveItems,
+  oneItem,
+  reverseItems,
+  settleItems,
+  someValue,
+  sortItems,
+  spreadItems,
+  unknownItems,
+} from "./list-items.ts"
 
 const message =
   "aislop/noUnguardedAssertionLoop: when this collection is empty, the loop skips its checks and the test still passes. Assert the exact number of items before the loop."
@@ -58,7 +84,8 @@ const listMethods = new Set([
   "toReversed",
 ])
 const indexKey = /^(?:0|[1-9]\d*)$/
-const logicalAssignments = new Set(["||=", "&&=", "??="])
+/** A key from here on is no index of a list, so a write to it leaves the length alone. */
+const indexLimit = 2 ** 32 - 1
 const updateKinds = new Set(["JS_PRE_UPDATE_EXPRESSION", "JS_POST_UPDATE_EXPRESSION"])
 const groupedTargets = new Set([
   "JS_PARENTHESIZED_ASSIGNMENT",
@@ -67,12 +94,22 @@ const groupedTargets = new Set([
   "TS_SATISFIES_ASSIGNMENT",
   "TS_TYPE_ASSERTION_ASSIGNMENT",
 ])
-/** The nodes between a changed item and the statement that only makes the change. */
+/** The nodes between a change and the statement that always makes it. */
 const changeKinds = new Set([
   ...groupedTargets,
   ...updateKinds,
   "JS_COMPUTED_MEMBER_ASSIGNMENT",
   "JS_ASSIGNMENT_EXPRESSION",
+  "JS_UNARY_EXPRESSION",
+])
+const truthyKinds = new Set([
+  "JS_ARRAY_EXPRESSION",
+  "JS_ARROW_FUNCTION_EXPRESSION",
+  "JS_CLASS_EXPRESSION",
+  "JS_FUNCTION_EXPRESSION",
+  "JS_NEW_EXPRESSION",
+  "JS_OBJECT_EXPRESSION",
+  "JS_REGEX_LITERAL_EXPRESSION",
 ])
 const keyEscapes = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|([\s\S]))/g
 const controlEscapes = new Map([
@@ -109,15 +146,6 @@ type Place = {
   seen: readonly string[]
   /** The collection to read as empty when an item is judged. */
   source?: Collection
-}
-/** The items that a list surely holds. */
-type Items = {
-  /** True for each item that `toEqual` tells apart from no item. */
-  known: readonly boolean[]
-  /** The list can hold others too. */
-  isOpen: boolean
-  /** Each known item is at its own index; without it, only their number counts. */
-  isPlaced: boolean
 }
 /** The uses of a name in one earlier node, or without `node` all its uses in any order. */
 type Step = { node?: AnyJsAstNode; uses: AnyJsAstNode[]; place: Place }
@@ -179,11 +207,16 @@ function borrowedMethod(call: JsCallExpression): string | undefined {
   return isMember(method) ? keyName(method.member) : undefined
 }
 
-/** The global function that writes keys of its first argument, such as `Object.assign`. */
-function writerName(call: JsCallExpression, model: SemanticModel): string | undefined {
+/** The name of the global function that a call runs, such as `Object.assign`. */
+function globalName(call: JsCallExpression, model: SemanticModel): string | undefined {
   const callee = readCollection(call.callee)
   if (callee === undefined || model.binding(callee.root) !== undefined) return undefined
-  const name = [callee.root.text, ...callee.names].join(".")
+  return [callee.root.text, ...callee.names].join(".")
+}
+
+/** The global function that writes keys of its first argument, such as `Object.assign`. */
+function writerName(call: JsCallExpression, model: SemanticModel): string | undefined {
+  const name = globalName(call, model) ?? ""
   return keyWriters.has(name) || objectWriters.has(name) ? name : undefined
 }
 
@@ -284,57 +317,53 @@ function readValue(expression: AnyJsAstNode | undefined, place: Place) {
   }
 }
 
-/** True for an item that `toEqual` tells apart from no item. */
-function isFilled(item: AnyJsAstNode | undefined, { model, source }: Place): boolean {
-  if (item === undefined || item.kind === "JS_SPREAD") return false
-  return source === undefined || !canBeMissing(item, source, model)
-}
-
-/** The known items with the filled ones first, or with only `count` filled ones. */
-function filledFirst(known: readonly boolean[], count = known.filter(Boolean).length): boolean[] {
-  return known.map((_isFilled, index) => index < count)
-}
-
-/** The items after a change to each index that `canChange`, to a value that only a run can tell. */
-function loseItems({ known, isPlaced }: Items, canChange: (key: string) => boolean): Items {
-  const kept = known.map((filled, index) => filled && isPlaced && !canChange(String(index)))
-  return { known: kept, isOpen: true, isPlaced }
-}
-
-function writeItem(items: Items, key: string | undefined, filled: boolean): Items {
-  const { known, isPlaced } = items
-  if (key === undefined) return loseItems(items, () => true)
-  if (!indexKey.test(key)) return items
-  const index = Number(key)
-  if (!isPlaced) {
-    const count = known.filter(Boolean).length - (filled ? 0 : 1)
-    const isOpen = items.isOpen || index >= known.length
-    return { known: filledFirst(known, count), isOpen, isPlaced }
+/** The values that `expression` can have; one that only a run can tell counts as no missing item. */
+function readItem(expression: AnyJsAstNode | undefined, place: Place): Item {
+  const { model, source } = place
+  if (expression === undefined) return ["undefined"]
+  if (expression.kind === "JS_SPREAD") return anyValue
+  const node = unwrap(expression)
+  if (node?.kind === "JS_ASSIGNMENT_EXPRESSION") {
+    const operator = node.operatorToken ?? "="
+    if (operator === "=") return readItem(node.right, place)
+    // A skipped write gives the old value, which only a run can tell.
+    return logicalChange(operator, readItem(node.right, place))?.(anyValue) ?? someValue
   }
-  if (index < known.length) return { ...items, known: known.with(index, filled) }
-  if (index > known.length || items.isOpen) return { ...items, isOpen: true }
-  return { ...items, known: [...known, filled] }
+  if (["missing", "skipped"].includes(readEmpty(node, source, model))) return ["undefined"]
+  const value = constantValue(node, model)
+  if (value?.kind === "JS_NULL_LITERAL_EXPRESSION") return ["null"]
+  if (truthyKinds.has(value?.kind ?? "")) return ["truthy"]
+  const text = staticText(value)
+  const number = numericValue(value)
+  const isKnown = text !== undefined || !Number.isNaN(number)
+  if (!isKnown && value?.kind !== "JS_BOOLEAN_LITERAL_EXPRESSION") return someValue
+  return text || number || value?.text === "true" ? ["truthy"] : ["falsy"]
+}
+
+function changeKey(items: Items, key: string | undefined, change: ItemChange): Items {
+  if (key === undefined) return changeAnywhere(items, change)
+  const index = Number(key)
+  if (!indexKey.test(key) || index >= indexLimit) return items
+  return changeRange(items, index, index + 1, change)
 }
 
 /** The items after the keys of `source` are copied to their list. */
-function copyItems(items: Items, source: AnyJsAstNode, place: Place): Items {
+function copyKeys(items: Items, source: AnyJsAstNode, place: Place): Items {
   const { value, steps, place: origin } = readValue(source, place)
-  const copied = readItems(source, place)
-  if (copied.isPlaced && !copied.isOpen) {
-    return copied.known.reduce((now, filled, index) => writeItem(now, String(index), filled), items)
-  }
+  if (value?.kind === "JS_ARRAY_EXPRESSION") return copyItems(items, readItems(source, place))
   const isWritten = steps.some(({ uses }) =>
     uses.some((use) => writesKey(use, place.model, (key) => indexKey.test(key))),
   )
   if (value?.kind !== "JS_OBJECT_EXPRESSION" || isWritten) {
-    return loseItems(items, (key) => canHold(source, key, place))
+    return loseItems(items, (index) => canHold(source, String(index), place))
   }
   return value.members.reduce((now, member) => {
     if (member.kind === "JS_SPREAD") {
-      return member.argument === undefined ? now : copyItems(now, member.argument, origin)
+      return member.argument === undefined ? now : copyKeys(now, member.argument, origin)
     }
-    const item = member.kind === "JS_PROPERTY_OBJECT_MEMBER" ? member.value : undefined
-    return writeItem(now, objectKey(member, place.model), isFilled(item, origin))
+    const isValue = member.kind === "JS_PROPERTY_OBJECT_MEMBER"
+    const item = isValue ? readItem(member.value, origin) : anyValue
+    return changeKey(now, objectKey(member, place.model), () => item)
   }, items)
 }
 
@@ -345,29 +374,15 @@ function reorderItems(
   args: readonly AnyJsAstNode[],
   place: Place,
 ): Items {
-  const { known, isOpen, isPlaced } = items
-  // A missing item goes to the end, whatever the order.
-  if (method === "sort") return { known: filledFirst(known), isOpen, isPlaced: true }
-  if (method === "reverse") {
-    if (isOpen || !isPlaced) return { ...items, isPlaced: false }
-    return { ...items, known: known.toReversed() }
-  }
-  const numbers = args.map((arg) => numberValue(arg, place.model))
-  if (method === "fill") {
-    const filled = isFilled(args[0], place)
-    if (args.length === 1) return { ...items, known: known.map(() => filled) }
-    const [, start = Number.NaN, end] = numbers
-    if (isPlaced && !Number.isNaN(start + (end ?? 0))) {
-      return { ...items, known: [...known].fill(filled, start, end) }
-    }
-    return filled ? items : { ...items, known: known.map(() => false) }
-  }
-  const [target = Number.NaN, start = 0, end] = numbers
-  if (isPlaced && !isOpen && !Number.isNaN(target + start + (end ?? 0))) {
-    return { ...items, known: [...known].copyWithin(target, start, end) }
-  }
-  const isFull = !isOpen && known.every(Boolean)
-  return { ...items, known: known.map(() => isFull) }
+  if (method === "sort") return sortItems(items)
+  if (method === "reverse") return reverseItems(items)
+  const position = (index: number, otherwise: number) =>
+    index < args.length ? numberValue(args[index], place.model) : otherwise
+  const end = position(2, Number.POSITIVE_INFINITY)
+  if (method === "copyWithin") return moveItems(items, position(0, 0), position(1, 0), end)
+  // The items of a spread can be any of the arguments.
+  const start = args[0]?.kind === "JS_SPREAD" ? Number.NaN : position(1, 0)
+  return fillItems(items, readItem(args[0], place), start, end)
 }
 
 /** The arguments of the borrowed method in `list.fill.call(rows, 0)` or `list.fill.apply(rows, [0])`. */
@@ -379,17 +394,27 @@ function borrowedArguments(call: JsCallExpression): readonly AnyJsAstNode[] {
   return list?.kind === "JS_ARRAY_EXPRESSION" ? list.elements : []
 }
 
-/** True when the item at `target` is filled after the write to it; `before` tells how it was. */
-function writtenItem(target: AnyJsAstNode, before: boolean, place: Place): boolean {
+/** The item that `Object.defineProperty` writes for this descriptor, such as `{ value: 1 }`. */
+function definedItem(descriptor: AnyJsAstNode | undefined, place: Place): Item {
+  const node = unwrap(descriptor)
+  const members = node?.kind === "JS_OBJECT_EXPRESSION" ? [...node.members] : []
+  const isKnown = members.every((member) => objectKey(member, place.model) !== undefined)
+  const last = members.findLast((member) => objectKey(member, place.model) === "value")
+  const isValue = isKnown && last?.kind === "JS_PROPERTY_OBJECT_MEMBER"
+  return [...(isValue ? readItem(last.value, place) : anyValue), "hidden"]
+}
+
+/** The change that the write to `target` makes. */
+function writtenChange(target: AnyJsAstNode, place: Place): ItemChange {
   const { parent } = target
-  if (parent === undefined) return false
-  if (groupedTargets.has(parent.kind)) return writtenItem(parent, before, place)
-  if (updateKinds.has(parent.kind)) return true
-  if (parent.kind !== "JS_ASSIGNMENT_EXPRESSION") return false
-  const operator = parent.operatorToken ?? "="
+  if (parent !== undefined && groupedTargets.has(parent.kind)) return writtenChange(parent, place)
   // Arithmetic gives a number or a text, never a missing item.
-  if (operator !== "=" && !logicalAssignments.has(operator)) return true
-  return isFilled(parent.right, place) && (operator !== "&&=" || before)
+  if (updateKinds.has(parent?.kind ?? "")) return () => ["falsy", "truthy"]
+  if (parent?.kind !== "JS_ASSIGNMENT_EXPRESSION") return () => anyValue
+  const item = readItem(parent.right, place)
+  const operator = parent.operatorToken ?? "="
+  if (operator === "=") return () => item
+  return logicalChange(operator, item) ?? (() => ["falsy", "truthy"])
 }
 
 /** The items after the use of their list as `object`. */
@@ -397,16 +422,11 @@ function changeItems(items: Items, object: AnyJsAstNode, place: Place): Items {
   const { model } = place
   const { parent } = object
   if (parent?.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") {
-    const key = constantKey(parent.member, model)
-    const before = items.isPlaced && items.known[Number(key)] === true
-    return writeItem(items, key, writtenItem(parent, before, place))
+    return changeKey(items, constantKey(parent.member, model), writtenChange(parent, place))
   }
   if (isMember(parent)) {
     const key = constantKey(parent.member, model)
-    if (isDeleted(parent)) {
-      const { known } = writeItem(items, key, false)
-      return { ...items, known: known.slice(0, items.known.length) }
-    }
+    if (isDeleted(parent)) return changeKey(items, key, () => hole)
     const call = reorderingMethods.has(key ?? "") ? callOf(parent) : undefined
     return call === undefined ? items : reorderItems(items, key, call.arguments?.args ?? [], place)
   }
@@ -416,17 +436,21 @@ function changeItems(items: Items, object: AnyJsAstNode, place: Place): Items {
   if (reorderingMethods.has(method ?? "")) {
     return reorderItems(items, method, borrowedArguments(call), place)
   }
+  const [, ...others] = call.arguments?.args ?? []
+  if (globalName(call, model) === "Reflect.deleteProperty") {
+    return changeKey(items, constantKey(others[0], model), () => hole)
+  }
   const writer = writerName(call, model)
   if (writer === undefined) return items
-  const [, ...others] = call.arguments?.args ?? []
   if (writer === "Object.assign") {
-    return others.reduce((now, source) => copyItems(now, source, place), items)
+    return others.reduce((now, source) => copyKeys(now, source, place), items)
   }
   if (keyWriters.has(writer)) {
-    const filled = writer === "Reflect.set" && isFilled(others[1], place)
-    return writeItem(items, constantKey(others[0], model), filled)
+    const isSet = writer === "Reflect.set"
+    const item = isSet ? readItem(others[1], place) : definedItem(others[1], place)
+    return changeKey(items, constantKey(others[0], model), () => item)
   }
-  return loseItems(items, (key) => canWrite(call, key, place))
+  return loseItems(items, (index) => canWrite(call, String(index), place))
 }
 
 function isDeleted({ parent }: AnyJsAstNode): boolean {
@@ -434,30 +458,7 @@ function isDeleted({ parent }: AnyJsAstNode): boolean {
   return parent?.kind === "JS_UNARY_EXPRESSION" && parent.operatorToken === "delete"
 }
 
-/** What `one` and `other` have in common, for a change that may not run. */
-function commonItems(one: Items, other: Items): Items {
-  const size = Math.min(one.known.length, other.known.length)
-  const known = one.known
-    .slice(0, size)
-    .map((filled, index) => filled && other.known[index] === true)
-  const count = (list: readonly boolean[]) => list.filter(Boolean).length
-  const least = Math.min(count(one.known), count(other.known))
-  const isOpen = one.isOpen || other.isOpen || one.known.length !== other.known.length
-  if (one.isPlaced && other.isPlaced && count(known) === least) {
-    return { known, isOpen, isPlaced: true }
-  }
-  return { known: filledFirst(known, least), isOpen, isPlaced: false }
-}
-
-type Change = (items: Items) => Items
-
-/** The items after changes that can run any number of times, in any order. */
-function settle(items: Items, changes: readonly Change[]): Items {
-  const next = changes.reduce((now, change) => commonItems(now, change(now)), items)
-  return JSON.stringify(next) === JSON.stringify(items) ? items : settle(next, changes)
-}
-
-/** True when `change` always runs, because it is all that the statement `node` does. */
+/** True when `change` always runs, after everything else that the statement `node` does. */
 function isWholeStatement(change: AnyJsAstNode, node: AnyJsAstNode): boolean {
   const { parent } = change
   if (parent === undefined) return false
@@ -465,7 +466,13 @@ function isWholeStatement(change: AnyJsAstNode, node: AnyJsAstNode): boolean {
     // Only one ancestor of the change is as deep as `node`.
     return node.kind === parent.kind && node.ancestors().length === parent.ancestors().length
   }
-  return (isWrapper(parent) || changeKinds.has(parent.kind)) && isWholeStatement(parent, node)
+  if (!isWrapper(parent) && !changeKinds.has(parent.kind)) return false
+  // `&&=`, `||=` and `??=` can skip their right side. No target on the left has a kind of it.
+  const canSkip =
+    parent.kind === "JS_ASSIGNMENT_EXPRESSION" &&
+    logicalChange(parent.operatorToken ?? "=", hole) !== undefined &&
+    parent.right?.kind === change.kind
+  return !canSkip && isWholeStatement(parent, node)
 }
 
 /** True when a function inside `node` holds `use`, so that only a run can tell when it runs. */
@@ -475,34 +482,37 @@ function isDeferred(use: AnyJsAstNode, node: AnyJsAstNode): boolean {
   return inside.some(({ kind }) => functionScopeKinds.has(kind))
 }
 
+/** True when the use of a list always makes its change, as the last one of the statement `node`. */
+function isSureChange(use: AnyJsAstNode, node: AnyJsAstNode, model: SemanticModel): boolean {
+  const object = sameObject(use, model).at(-1) ?? use
+  const { parent } = object
+  const change = isMember(parent) && isDeleted(parent) ? parent : (callOn(object) ?? object)
+  return isWholeStatement(change, node)
+}
+
 function changeSteps(items: Items, steps: readonly Step[]): Items {
   const changeOf =
-    (use: AnyJsAstNode, place: Place): Change =>
-    (before) =>
+    (use: AnyJsAstNode, place: Place) =>
+    (before: Items): Items =>
       sameObject(use, place.model).reduce((now, object) => changeItems(now, object, place), before)
   const deferred = steps.flatMap(({ node, uses, place }) =>
     uses
       .filter((use) => node === undefined || isDeferred(use, node))
       .map((use) => changeOf(use, place)),
   )
-  let now = settle(items, deferred)
+  let now = settleItems(items, deferred)
   for (const { node, uses, place } of steps) {
     if (node === undefined) continue
     const direct = uses.filter((use) => !isDeferred(use, node))
-    if (node.kind === "JS_EXPRESSION_STATEMENT") {
-      for (const use of direct) {
-        const change = changeOf(use, place)
-        const object = sameObject(use, place.model).at(-1) ?? use
-        const isSure = isWholeStatement(callOn(object) ?? object, node)
-        now = isSure ? change(now) : settle(now, [change])
-      }
-    } else {
-      now = settle(
-        now,
-        direct.map((use) => changeOf(use, place)),
-      )
-    }
-    now = settle(now, deferred)
+    const sure = direct.filter((use) => isSureChange(use, node, place.model))
+    const others = direct.filter((use) => !sure.includes(use))
+    now = settleItems(
+      now,
+      others.map((use) => changeOf(use, place)),
+    )
+    // In `list[0] = list[1] = 1` the last write runs first.
+    now = sure.reduceRight((before, use) => changeOf(use, place)(before), now)
+    now = settleItems(now, deferred)
   }
   return now
 }
@@ -514,16 +524,13 @@ function readItems(expression: AnyJsAstNode | undefined, place: Place): Items {
     value?.kind !== "JS_ARRAY_EXPRESSION" ||
     steps.some(({ uses }) => uses.some((use) => resizes(use, [], place)))
   ) {
-    return { known: [], isOpen: true, isPlaced: false }
+    return unknownItems
   }
-  const parts = value.elements.map((item) =>
-    item.kind === "JS_SPREAD"
-      ? readItems(item.argument, origin)
-      : { known: [isFilled(item, origin)], isOpen: false },
-  )
-  const isOpen = parts.some((part) => part.isOpen)
-  const known = parts.flatMap((part) => part.known)
-  return changeSteps({ known, isOpen, isPlaced: !isOpen }, steps)
+  const parts = value.elements.map((item) => {
+    if (item.kind === "JS_SPREAD") return spreadItems(readItems(item.argument, origin))
+    return oneItem(item.kind === "JS_ARRAY_HOLE" ? hole : readItem(item, origin))
+  })
+  return changeSteps(joinItems(parts), steps)
 }
 
 /** True when `expression` holds `key` for a copy, or when only a run can tell. */
@@ -536,10 +543,7 @@ function canHold(expression: AnyJsAstNode | undefined, key: string, place: Place
     uses.some((use) => writesKey(use, place.model, (name) => name === key)),
   )
   if (isWritten && !(isList && indexKey.test(key))) return true
-  if (isList) {
-    const { known, isOpen } = readItems(expression, place)
-    return indexKey.test(key) && (isOpen || Number(key) < known.length)
-  }
+  if (isList) return indexKey.test(key) && canHaveItem(readItems(expression, place), Number(key))
   if (source.value?.kind !== "JS_OBJECT_EXPRESSION") return true
   return source.value.members.some((member) =>
     member.kind === "JS_SPREAD"
@@ -575,10 +579,19 @@ function returnsArgument(call: JsCallExpression, model: SemanticModel): boolean 
   return writerName(call, model)?.startsWith("Object.") ?? false
 }
 
+/** True when a write to `target` never runs, because its value is there already. */
+function isSkippedWrite({ parent }: AnyJsAstNode, isTruthy: boolean): boolean {
+  if (parent !== undefined && groupedTargets.has(parent.kind)) {
+    return isSkippedWrite(parent, isTruthy)
+  }
+  if (parent?.kind !== "JS_ASSIGNMENT_EXPRESSION") return false
+  return parent.operatorToken === "??=" || (isTruthy && parent.operatorToken === "||=")
+}
+
 /** True when the use of a collection's root at `node` can change the size of `root.<names>`. */
 function resizes(node: AnyJsAstNode | undefined, names: string[], place: Place): boolean {
   const { model } = place
-  if (node?.kind === "JS_IDENTIFIER_ASSIGNMENT") return true
+  if (node?.kind === "JS_IDENTIFIER_ASSIGNMENT") return !isSkippedWrite(node, true)
   const parent = node?.parent
   if (node === undefined || parent === undefined) return false
   if (parent.kind === "JS_IDENTIFIER_EXPRESSION" || isWrapper(parent)) {
@@ -598,10 +611,14 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], place: Place):
     if (isChangedBy(borrowedMethod(call))) return true
     return returnsArgument(call, model) && resizes(call, names, place)
   }
-  if (parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") {
-    return (constantKey(parent.member, model) ?? written) === written
+  if (
+    parent.kind === "JS_STATIC_MEMBER_ASSIGNMENT" ||
+    parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT"
+  ) {
+    const isWritten = (constantKey(parent.member, model) ?? written) === written
+    // The owner of a list and the list itself are truthy, but a length can be 0.
+    return isWritten && !isSkippedWrite(parent, next !== undefined)
   }
-  if (parent.kind === "JS_STATIC_MEMBER_ASSIGNMENT") return keyName(parent.member) === written
   if (!isMember(parent)) return false
   const name = constantKey(parent.member, model)
   // A key that only a run can tell may be the next one.
@@ -674,7 +691,7 @@ function constantValue(
 /** Reads the `const` called `name` as if `source` were empty. */
 function readEmptyName(
   name: AnyJsIdentifierReference,
-  source: Collection,
+  source: Collection | undefined,
   model: SemanticModel,
   seen: readonly string[],
 ): EmptyRead {
@@ -693,13 +710,13 @@ function readEmptyName(
 /** Reads `expression` as if `source` were empty. */
 function readEmpty(
   expression: AnyJsAstNode | undefined,
-  source: Collection,
+  source: Collection | undefined,
   model: SemanticModel,
   seen: readonly string[] = [],
 ): EmptyRead {
   const node = unwrap(expression)
   const path = readCollection(node)
-  if (path !== undefined && collectionKey(path) === collectionKey(source)) {
+  if (path !== undefined && source !== undefined && collectionKey(path) === collectionKey(source)) {
     if (scopeDepth(path.root, model) === scopeDepth(source.root, model)) return "list"
   }
   if (node?.kind === "JS_ARRAY_HOLE") return "missing"
@@ -725,11 +742,6 @@ function readEmpty(
   return owner === "skipped" || (owner === "missing" && isOptional) ? "skipped" : "other"
 }
 
-/** True for an item that `toEqual` reads as no item when `source` is empty, as `[undefined]`. */
-function canBeMissing(item: AnyJsAstNode, source: Collection, model: SemanticModel): boolean {
-  return ["missing", "skipped"].includes(readEmpty(item, source, model))
-}
-
 function numberValue(expression: AnyJsAstNode | undefined, model: SemanticModel): number {
   return numericValue(constantValue(expression, model))
 }
@@ -745,15 +757,14 @@ function provesItems(assertion: Assertion, source: Collection, place: Place): bo
   const { model } = place
   const { matcher, modifiers } = assertion
   const [expected] = assertion.expected
-  const { known, isOpen } = readItems(expected, { ...place, source })
+  const items = readItems(expected, { ...place, source })
   if (modifiers.length > 0) {
-    const isEmpty = known.length === 0 && !isOpen
-    return modifiers.join() === "not" && matcher === "toEqual" && isEmpty
+    return modifiers.join() === "not" && matcher === "toEqual" && isLikeEmpty(items)
   }
   if (matcher === "toHaveLength") return numberValue(expected, model) > 0
   if (membershipMatchers.has(matcher)) return expected !== undefined
-  if (matcher === "toStrictEqual") return known.length > 0
-  return matcher === "toEqual" && known.some(Boolean)
+  if (matcher === "toStrictEqual") return lengthOf(items) > 0
+  return matcher === "toEqual" && countFilled(items) > 0
 }
 
 function provesLength(assertion: Assertion, model: SemanticModel): boolean {
@@ -822,7 +833,7 @@ function checkStatements(statements: readonly AnyJsAstNode[], start: Place): voi
       const unguarded = collection !== undefined && !proven.has(collectionKey(collection))
       if (
         unguarded &&
-        readItems(statement.expression, place).known.length === 0 &&
+        lengthOf(readItems(statement.expression, place)) === 0 &&
         checksItems(statement, start.model)
       ) {
         registerDiagnostic(statement, "information", message)

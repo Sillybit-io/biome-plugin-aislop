@@ -619,3 +619,105 @@ test("an indexed list, with a copied list grown through a call that returns it",
   Object.assign(groups, [...assigned])
   for (const row of groups[1]) expect(row.total).toBe(3)
 })
+
+test("a list that a skipped or an undefined write leaves without a filled item", () => {
+  const skipped: number[] = []
+  const held: (number | undefined)[] = [undefined]
+  const cleared: (number | undefined)[] = [1]
+  const zero: (number | undefined)[] = [0]
+  const right: number[] = []
+  const nested: (number | undefined)[] = [undefined, undefined]
+  const removed: number[] = [1]
+  let size = 0
+  skipped[0] &&= 1
+  for (const row of skipped) expect(row).toBe(1)
+  held[0] &&= 1
+  expect(rows.map((x) => x)).toEqual([...held])
+  for (const row of rows) expect(row).toBe(1)
+  cleared[0] &&= undefined
+  expect(rows.map((x) => x)).toEqual([...cleared])
+  for (const row of rows) expect(row).toBe(1)
+  zero[0] ||= undefined
+  expect(rows.map((x) => x)).toEqual([...zero])
+  for (const row of rows) expect(row).toBe(1)
+  size &&= (right[0] = 1)
+  expect(rows.map((x) => x)).toEqual([...right])
+  for (const row of rows) expect(row).toBe(1)
+  expect(rows.map((x) => x)).toStrictEqual([...right])
+  for (const row of rows) expect(row).toBe(1);
+  (right[0] as number) &&= 1
+  for (const row of right) expect(row).toBe(1)
+  nested[1] = nested[0] &&= 1
+  expect(rows.map((x) => x)).toEqual([...nested])
+  for (const row of rows) expect(row).toBe(1)
+  delete removed[0]
+  removed[0] &&= 1
+  expect(rows.map((x) => x)).toEqual([...removed])
+  for (const row of rows) expect(row).toBe(1)
+})
+
+test("a list whose only filled item a call or a delete removes", () => {
+  const key = "0"
+  const called = [1]
+  const named = [1]
+  const returned: (number | undefined)[] = [undefined, 1]
+  const maybe = [1]
+  const checked = [1]
+  Reflect.deleteProperty(called, "0")
+  expect(rows.map((x) => x)).toEqual([...called])
+  for (const row of rows) expect(row).toBe(1)
+  Reflect["deleteProperty"](named, key)
+  expect(rows).toEqual(named)
+  for (const row of rows) expect(row).toBe(1)
+  Reflect.deleteProperty(returned.reverse(), 0)
+  expect(rows).toEqual([...returned])
+  for (const row of rows) expect(row).toBe(1)
+  if (strict) Reflect.deleteProperty(maybe, 0)
+  expect(rows).toEqual([...maybe])
+  for (const row of rows) expect(row).toBe(1)
+  expect(Reflect.deleteProperty(checked, 0)).toBe(true)
+  expect(rows).toEqual([...checked])
+  for (const row of rows) expect(row).toBe(1)
+})
+
+test("a list with a gap that holds no filled item", () => {
+  const missing: (number | undefined)[] = []
+  const removed: number[] = []
+  const called: number[] = []
+  const large: number[] = []
+  const named: number[] = []
+  const holes: number[] = []
+  missing[1] = undefined
+  expect(rows).toEqual([...missing])
+  for (const row of rows) expect(row).toBe(1)
+  removed[1] = 1
+  delete removed[1]
+  expect(rows).toEqual([...removed])
+  for (const row of rows) expect(row).toBe(1)
+  called[3] = 1
+  Reflect.deleteProperty(called, 3)
+  expect(rows).toEqual([...called])
+  for (const row of rows) expect(row).toBe(1)
+  large[1_000_000] = 1
+  large.reverse()[0] = undefined as never
+  expect(rows).toEqual(large)
+  for (const row of rows) expect(row).toBe(1)
+  named[4294967295] = 1
+  for (const row of named) expect(row).toBe(1)
+  Object.assign(holes, [,])
+  for (const row of holes) expect(row).toBe(1)
+})
+
+test("a list that a logical assignment can replace after the check", () => {
+  let loaded = load()
+  const sized = load()
+  expect(loaded).toHaveLength(2)
+  loaded &&= []
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(sized).toHaveLength(2)
+  sized.length &&= 0
+  for (const row of sized) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  report.items &&= []
+  for (const row of report.items) expect(row.total).toBe(3)
+})
