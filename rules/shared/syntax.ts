@@ -1,4 +1,4 @@
-import type { AnyJsAstNode, AnyJsExpression } from "@biomejs/runtime/plugin"
+import type { AnyJsAstNode, AnyJsExpression, JsCallExpression } from "@biomejs/runtime/plugin"
 
 export const functionKinds = new Set([
   "JS_FUNCTION_DECLARATION",
@@ -24,7 +24,7 @@ export function ungroup(expression: AnyJsExpression | undefined): AnyJsExpressio
 }
 
 /** The text of `"key"`, `'key'` or an untagged template without substitutions. */
-function staticKey(node: AnyJsExpression | undefined): string | undefined {
+export function staticText(node: AnyJsAstNode | undefined): string | undefined {
   if (node?.kind === "JS_STRING_LITERAL_EXPRESSION") return node.valueToken?.slice(1, -1)
   if (node?.kind !== "JS_TEMPLATE_EXPRESSION" || node.tag !== undefined) return undefined
   const [chunk, ...rest] = node.elements
@@ -35,7 +35,7 @@ function staticKey(node: AnyJsExpression | undefined): string | undefined {
 
 /** The member name of `object.member`, `object["member"]` or ``object[`member`]``. */
 export function propertyName(node: AnyJsAstNode | undefined): string | undefined {
-  if (node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") return staticKey(node.member)
+  if (node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") return staticText(node.member)
   return memberName(node)
 }
 
@@ -56,6 +56,16 @@ export function memberCall(
   const member = propertyName(node)
   if (object === undefined || member === undefined) return undefined
   return { object, member }
+}
+
+/** The `expect(...)` call that `matcher` is called on, with no `.not` or other modifier between. */
+export function expectCall(matcher: AnyJsExpression | undefined): JsCallExpression | undefined {
+  if (matcher?.kind !== "JS_STATIC_MEMBER_EXPRESSION") return undefined
+  const call = matcher.object
+  if (call?.kind !== "JS_CALL_EXPRESSION") return undefined
+  const callee = call.callee
+  if (callee?.kind !== "JS_IDENTIFIER_EXPRESSION") return undefined
+  return callee.name?.valueToken === "expect" ? call : undefined
 }
 
 const testFolders = new Set(["__tests__", "test", "tests", "e2e"])

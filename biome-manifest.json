@@ -26,6 +26,7 @@
         "noLengthAboveZeroAssertion": "./rules/no-length-above-zero-assertion/no-length-above-zero-assertion.grit",
         "noLongCommentWall": "./rules/no-long-comment-wall/no-long-comment-wall.ts",
         "noMissingMatchEquality": "./rules/no-missing-match-equality/no-missing-match-equality.ts",
+        "noMixedStatusAssertion": "./rules/no-mixed-status-assertion/no-mixed-status-assertion.ts",
         "noNarratorComment": "./rules/no-narrator-comment/no-narrator-comment.ts",
         "noNotImplementedStub": "./rules/no-not-implemented-stub/no-not-implemented-stub.grit",
         "noPlaceholderValue": "./rules/no-placeholder-value/no-placeholder-value.ts",
@@ -107,7 +108,8 @@
         "noSwallowedRejection",
         "noCatchReturnsFallback",
         "noMissingMatchEquality",
-        "noUnguardedAssertionLoop"
+        "noUnguardedAssertionLoop",
+        "noMixedStatusAssertion"
       ]
     }
   }

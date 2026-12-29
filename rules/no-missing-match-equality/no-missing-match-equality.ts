@@ -1,11 +1,5 @@
-import {
-  type AnyJsAstNode,
-  type AnyJsExpression,
-  ast,
-  defineRule,
-  registerDiagnostic,
-} from "@biomejs/runtime/plugin"
-import { memberName, ungroup } from "../shared/syntax.ts"
+import { type AnyJsAstNode, ast, defineRule, registerDiagnostic } from "@biomejs/runtime/plugin"
+import { expectCall, memberName, ungroup } from "../shared/syntax.ts"
 
 const message =
   "aislop/noMissingMatchEquality: both regex captures can be missing, and two missing captures compare equal. Save one capture in a const, assert that it is defined, then compare."
@@ -29,16 +23,6 @@ function isOptionalCapture(node: AnyJsAstNode | undefined): boolean {
   const callee = execution.callee
   if (callee?.kind !== "JS_STATIC_MEMBER_EXPRESSION") return false
   return ungroup(callee.object)?.kind === "JS_REGEX_LITERAL_EXPRESSION"
-}
-
-/** The `expect(...)` call that `matcher` is called on, with no `.not` or other modifier between. */
-function expectCall(matcher: AnyJsExpression | undefined) {
-  if (matcher?.kind !== "JS_STATIC_MEMBER_EXPRESSION") return undefined
-  const call = matcher.object
-  if (call?.kind !== "JS_CALL_EXPRESSION") return undefined
-  const callee = call.callee
-  if (callee?.kind !== "JS_IDENTIFIER_EXPRESSION") return undefined
-  return callee.name?.valueToken === "expect" ? call : undefined
 }
 
 export const noMissingMatchEquality = defineRule({
