@@ -158,3 +158,7 @@ export function fallback(): number[] {
     return []
   }
 }
+
+test("compares two captures that can both be missing", () => {
+  expect(/id=(\d+)/.exec(x)?.[1]).toBe(/key=(\d+)/.exec(x)?.[1])
+})
