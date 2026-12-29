@@ -64,6 +64,27 @@ test("every 🔴 rule ships in strict only", () => {
   }
 })
 
+test.each([
+  ["noPlanIdInComment", "strict", "information", "🔴"],
+  ["noFallbackInAssertion", "recommended", "warning", "🟡"],
+  ["noSwallowedRejection", "strict", "warning", "🟡"],
+  ["noMissingMatchEquality", "strict", "warning", "🟡"],
+  ["noUnguardedAssertionLoop", "strict", "information", "🔴"],
+  ["noMixedStatusAssertion", "strict", "warning", "🟡"],
+])("the README row for %s says %s, %s and %s", (rule, preset, severity, risk) => {
+  const row = catalog.find((cells) => cells[0] === rule)
+  expect(row?.slice(0, 4)).toEqual([rule, preset, severity, risk])
+})
+
+test.each([
+  ["noSwallowedRejection", "no-swallowed-rejection"],
+  ["noFallbackInAssertion", "no-fallback-in-assertion"],
+])("the README maps the old file of %s to the one the manifest names", (rule, file) => {
+  expect(readme).toContain(`- \`${rule}\`: \`${file}.grit\` is now \`${file}.ts\`.`)
+  const paths = manifest.plugins.rules.flatMap((group) => group[rule] ?? [])
+  expect(paths).toEqual([`./rules/${file}/${file}.ts`])
+})
+
 const pairs = [
   "suspicious/noConditionalExpect",
   "suspicious/noSkippedTests",

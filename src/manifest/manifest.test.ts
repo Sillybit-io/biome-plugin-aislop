@@ -46,6 +46,32 @@ test("the presets name only declared rules, with strict holding them all", () =>
   expect(manifest.plugins.presets.strict?.toSorted()).toEqual(declared.toSorted())
 })
 
+test("strict holds 41 distinct rules and recommended holds its 19 agreed rules", () => {
+  expect(manifest.plugins.presets.strict).toHaveLength(41)
+  expect(new Set(manifest.plugins.presets.strict).size).toBe(41)
+  expect(manifest.plugins.presets.recommended?.toSorted()).toEqual([
+    "noAiAttribution",
+    "noAssistantLeftover",
+    "noBooleanWrappedAssertion",
+    "noCatchReportsSuccess",
+    "noChangeNarration",
+    "noConstantAlias",
+    "noDatedHistoryComment",
+    "noElidedCode",
+    "noFallbackInAssertion",
+    "noFilePathInComment",
+    "noFillerJsDoc",
+    "noGenericName",
+    "noNotImplementedStub",
+    "noPlaceholderValue",
+    "noProcessEnvWrite",
+    "noStepComment",
+    "noTautologicalAssertion",
+    "noVagueErrorMessage",
+    "noValueHistoryInComment",
+  ])
+})
+
 let project = ""
 
 beforeAll(async () => {
@@ -63,11 +89,31 @@ type PluginEntry = string | { path: string; includes: string[] }
 const lintWithPreset = (preset: string, fixture: string) =>
   lintWithPlugins([`biome-plugin-aislop/presets/${preset}`], fixture)
 
-async function lintWithPlugins(
+async function lintWithPlugins(plugins: PluginEntry[], fixture: string, name?: string) {
+  return (await findingsWithPlugins(plugins, fixture, name)).map((finding) => finding.rule)
+}
+
+type Diagnostic = {
+  code?: { value?: string }
+  location?: { range?: { start?: { line?: number } } }
+  message?: string
+  severity?: string
+}
+
+function toFinding({ code, location, message = "", severity }: Diagnostic) {
+  const rule = /^aislop\/([A-Za-z]+):/.exec(message)?.[1]
+  if (code?.value !== "plugin" || rule === undefined) {
+    throw new Error(`Biome reported something other than a rule finding: ${message}`)
+  }
+  return { rule, line: location?.range?.start?.line, severity }
+}
+
+/** Returns every finding, repeats included, in line order. */
+async function findingsWithPlugins(
   plugins: PluginEntry[],
   fixture: string,
   name = basename(fixture),
-): Promise<string[]> {
+) {
   const config = { root: true, plugins }
   await writeFile(join(project, "biome.json"), JSON.stringify(config))
   await copyFile(join(import.meta.dir, "fixtures", fixture), join(project, name))
@@ -79,10 +125,10 @@ async function lintWithPlugins(
   ])
   await proc.exited
   if (!stdout.trim().startsWith("{")) throw new Error(`Biome gave no rdjson report: ${stderr}`)
-  const report: { diagnostics?: { message?: string }[] } = JSON.parse(stdout)
-  return (report.diagnostics ?? []).map(
-    (diagnostic) => /^aislop\/([A-Za-z]+):/.exec(diagnostic.message ?? "")?.[1] ?? "unknown",
-  )
+  const report: { diagnostics: Diagnostic[] } = JSON.parse(stdout)
+  return report.diagnostics
+    .map(toFinding)
+    .toSorted((left, right) => (left.line ?? 0) - (right.line ?? 0))
 }
 
 test("no rule with a known false positive is in recommended", () => {
@@ -108,7 +154,50 @@ test("presets/strict loads every declared rule through the package export", asyn
   expect([...rules].toSorted()).toEqual(declared.toSorted())
 })
 
+const fallbackFinding = { rule: "noFallbackInAssertion", line: 105, severity: "WARNING" }
+const swallowedFinding = { rule: "noSwallowedRejection", line: 152, severity: "WARNING" }
+const checkedFindings = [
+  fallbackFinding,
+  { rule: "noPlanIdInComment", line: 141, severity: "INFO" },
+  swallowedFinding,
+  { rule: "noMissingMatchEquality", line: 163, severity: "WARNING" },
+  { rule: "noUnguardedAssertionLoop", line: 168, severity: "INFO" },
+  { rule: "noMixedStatusAssertion", line: 173, severity: "WARNING" },
+]
+
+test.each([
+  ["strict", checkedFindings],
+  ["recommended", [fallbackFinding]],
+])(
+  "presets/%s reports its share of six rules once each, at their severity",
+  async (preset, expected) => {
+    const findings = await findingsWithPlugins(
+      [`biome-plugin-aislop/presets/${preset}`],
+      "all-rules.ts",
+    )
+    const names = checkedFindings.map(({ rule }) => rule)
+    expect(findings.filter(({ rule }) => names.includes(rule))).toEqual(expected)
+  },
+)
+
 const outsideTests = ["**", "!**/*.test.ts"]
+
+test.each([
+  ["no-swallowed-rejection", swallowedFinding],
+  ["no-fallback-in-assertion", fallbackFinding],
+])("%s.ts loads alone by its path and follows its includes", async (folder, expected) => {
+  const path = `./node_modules/biome-plugin-aislop/rules/${folder}/${folder}.ts`
+  const entry = { path, includes: outsideTests }
+  expect(await findingsWithPlugins([path], "all-rules.ts")).toEqual([expected])
+  expect(await findingsWithPlugins([entry], "all-rules.ts")).toEqual([expected])
+  expect(await findingsWithPlugins([entry], "all-rules.ts", "all-rules.test.ts")).toEqual([])
+})
+
+test("a rule path that does not exist fails instead of reporting nothing", async () => {
+  const path =
+    "./node_modules/biome-plugin-aislop/rules/no-swallowed-rejection/no-swallowed-rejection.grit"
+  await expect(findingsWithPlugins([path], "all-rules.ts")).rejects.toThrow("couldn't find")
+})
 
 test("a preset entry with includes, as the README shows, skips the excluded files", async () => {
   const entry = { path: "biome-plugin-aislop/presets/strict", includes: outsideTests }
@@ -134,5 +223,16 @@ test("a biome-ignore comment with the package rule name drops only that finding"
   expect(await lintWithPreset("recommended", "suppressed.ts")).toEqual([
     "noPlaceholderValue",
     "noPlaceholderValue",
+  ])
+})
+
+test("a biome-ignore comment for each migrated or added rule leaves only its unsuppressed twin", async () => {
+  const strict = ["biome-plugin-aislop/presets/strict"]
+  expect(await findingsWithPlugins(strict, "suppressed-pairs.ts")).toEqual([
+    { rule: "noSwallowedRejection", line: 10, severity: "WARNING" },
+    { rule: "noFallbackInAssertion", line: 15, severity: "WARNING" },
+    { rule: "noMissingMatchEquality", line: 21, severity: "WARNING" },
+    { rule: "noUnguardedAssertionLoop", line: 28, severity: "INFO" },
+    { rule: "noMixedStatusAssertion", line: 34, severity: "WARNING" },
   ])
 })
