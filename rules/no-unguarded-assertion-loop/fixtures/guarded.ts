@@ -346,3 +346,78 @@ test("a filled list written with a spread", () => {
   ids.pop()
   none.push({ id: "r1", total: 3 })
 })
+
+declare function loadNumbers(): number[]
+const sharedIds: (number | undefined)[] = [1]
+
+test("a spread list that holds a filled item at the copy", () => {
+  const [first, second, third, fourth, fifth, sixth] = Array.from({ length: 6 }, loadNumbers)
+  const written: (number | undefined)[] = [undefined]
+  const filled: (number | undefined)[] = [undefined]
+  const partly: (number | undefined)[] = [1, 2]
+  const later: (number | undefined)[] = [1]
+  const strict: (number | undefined)[] = [1]
+  const sorted: (number | undefined)[] = [undefined, 1]
+  written[0] = 1
+  expect(first.map((x) => x)).toEqual([...written])
+  for (const row of first) expect(row).toBe(1)
+  filled.fill(1)
+  expect(second.map((x) => x)).toEqual([...filled])
+  for (const row of second) expect(row).toBe(1)
+  partly[0] = undefined
+  expect(third.map((x) => x)).toEqual([...partly])
+  for (const row of third) expect(row).toBe(1)
+  expect(fourth.map((x) => x)).toEqual([...later])
+  later[0] = undefined
+  for (const row of fourth) expect(row).toBe(1)
+  strict[0] = undefined
+  expect(fifth.map((x) => x)).toStrictEqual([...strict])
+  for (const row of fifth) expect(row).toBe(1)
+  sorted.sort()
+  sorted[1] = undefined
+  expect(sixth.map((x) => x)).toEqual([...sorted])
+  for (const row of sixth) expect(row).toBe(1)
+})
+
+test("a list filled again through a call or another write", () => {
+  const [first, second, third, fourth, fifth, sixth] = Array.from({ length: 6 }, loadNumbers)
+  const assigned: (number | undefined)[] = [undefined]
+  const keyed: (number | undefined)[] = [undefined]
+  const reset: (number | undefined)[] = [undefined]
+  const returned: (number | undefined)[] = [undefined, undefined]
+  const grown: (number | undefined)[] = []
+  Object.assign(assigned, [1])
+  expect(first).toEqual(assigned)
+  for (const row of first) expect(row).toBe(1)
+  Reflect.set(keyed, 0, 1)
+  expect(second).toEqual([...keyed])
+  for (const row of second) expect(row).toBe(1)
+  reset[0] ??= 1
+  expect(third).toEqual([...reset])
+  for (const row of third) expect(row).toBe(1)
+  returned.reverse()[1] = 1
+  expect(fourth).toEqual([...returned])
+  for (const row of fourth) expect(row).toBe(1)
+  grown[0] = 1
+  expect(fifth).toEqual([...grown])
+  for (const row of fifth) expect(row).toBe(1)
+  expect(sixth).toEqual([...sharedIds])
+  for (const row of sixth) expect(row).toBe(1)
+})
+
+test("an indexed list next to a reordered list or a changed copy", () => {
+  const groups = loadGroups()
+  const one: Row[][] = [[]]
+  expect(groups[1]).toHaveLength(2)
+  one.slice()[1] = []
+  one.toReversed()[1] = []
+  Array.prototype.slice.call(one)[1] = []
+  Object.assign(groups, [...one])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  one.reverse()
+  one.sort()
+  one.reverse()[0] = []
+  Object.assign(groups, [...one])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+})

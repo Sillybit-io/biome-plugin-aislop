@@ -536,3 +536,86 @@ test("a list written with a spread that an empty list passes", () => {
   expect(rows).not.toEqual([...load()])
   for (const row of rows) expect(row.total).toBe(3)
 })
+
+test("a spread list that holds no filled item at the copy", () => {
+  const written: (number | undefined)[] = [1]
+  const filled: (number | undefined)[] = [1]
+  const maybe: (number | undefined)[] = [1]
+  const either: (number | undefined)[] = [undefined]
+  const cleared: (number | undefined)[] = [1]
+  written[0] = undefined
+  expect(rows.map((x) => x)).toEqual([...written])
+  for (const row of rows) expect(row).toBe(1)
+  filled.fill(undefined)
+  expect(rows.map((x) => x)).toEqual([...filled])
+  for (const row of rows) expect(row).toBe(1)
+  if (strict) maybe[0] = undefined
+  expect(rows.map((x) => x)).toEqual([...maybe])
+  for (const row of rows) expect(row).toBe(1)
+  if (strict) either[0] = 1
+  expect(rows.map((x) => x)).toEqual([...either])
+  for (const row of rows) expect(row).toBe(1)
+  const clear = () => {
+    cleared[0] = undefined
+  }
+  cleared[0] = 2
+  clear()
+  expect(rows.map((x) => x)).toEqual([...cleared])
+  for (const row of rows) expect(row).toBe(1)
+})
+
+test("a spread list emptied through a call or another write", () => {
+  const assigned: (number | undefined)[] = [1]
+  const keyed: (number | undefined)[] = [1]
+  const removed: (number | undefined)[] = [1]
+  const returned: (number | undefined)[] = [undefined, 1]
+  const borrowed: (number | undefined)[] = [1]
+  const own: unknown[] = [1]
+  Object.assign(assigned, { 0: undefined })
+  expect(rows).toEqual([...assigned])
+  for (const row of rows) expect(row).toBe(1)
+  Reflect.set(keyed, 0, undefined)
+  expect(rows).toEqual([...keyed])
+  for (const row of rows) expect(row).toBe(1)
+  delete removed[0]
+  expect(rows).toEqual([...removed])
+  for (const row of rows) expect(row).toBe(1)
+  returned.reverse()[0] = undefined
+  expect(rows).toEqual([...returned])
+  for (const row of rows) expect(row).toBe(1)
+  Array.prototype.fill.call(borrowed, undefined)
+  expect(rows).toEqual(borrowed)
+  for (const row of rows) expect(row).toBe(1)
+  own[0] = rows[0]
+  expect(rows).toEqual([...own])
+  for (const row of rows) expect(row).toBe(1)
+})
+
+test("an indexed list, with a copied list grown through a call that returns it", () => {
+  const groups = loadGroups()
+  const reversed: Row[][] = [[]]
+  const sorted: Row[][] = [[]]
+  const chained: Row[][] = [[]]
+  const borrowed: Row[][] = [[]]
+  const assigned: Row[][] = [[]]
+  expect(groups[1]).toHaveLength(2)
+  reversed.reverse()[1] = []
+  Object.assign(groups, [...reversed])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  sorted.sort()[1] = []
+  Object.assign(groups, sorted)
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2);
+  (chained.fill([]).copyWithin(0, 0) as Row[][])[1] = []
+  Object.assign(groups, { ...chained })
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Array.prototype.reverse.call(borrowed)[1] = []
+  Object.assign(groups, [...borrowed])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(assigned.reverse(), [[], []])
+  Object.assign(groups, [...assigned])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+})
