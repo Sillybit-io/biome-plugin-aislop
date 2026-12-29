@@ -100,6 +100,9 @@ file and adds `noDoubleAssertion`, which is in `strict` only, outside test files
 
 A rule listed this way must not also come from a preset, or the preset still runs it on every file.
 
+The file of `noSwallowedRejection` is now a `.ts` file. If you list that rule by its path, change
+`no-swallowed-rejection.grit` to `no-swallowed-rejection.ts`. Presets need no change.
+
 ### Biome rules that pair well
 
 These Biome rules report code-quality problems that this package leaves to Biome. None of them is
@@ -159,7 +162,7 @@ smallest preset that holds the rule; `strict` holds every rule.
 | `noPlanIdInComment` | strict | information | 🔴 | A comment that cites a plan step id in parentheses, such as `(T27)` or `(MH2, MH3; G2)`, or opens with one before `:` or `(`, such as `T27: cache the token`. An id is `T`, `F`, `G`, `B`, `S`, `P`, `X`, `MH`, `MN` or `FL` and one to three digits. | An issue key alone, an id inside a name such as `S3Client`, an id outside parentheses, quoted text and JSDoc examples pass. Test titles are not comments. A short label in parentheses such as `(S3)` or `(P1)` still reports. |
 | `noBooleanWrappedAssertion` | recommended | information | 🟢 | An `expect(...)` whose argument is a `.startsWith`, `.endsWith` or `.has` call, matched with `toBe`, `toEqual` or `toStrictEqual` against `true` or `false`, with or without `.not`. A failure then prints only "expected false to be true". | `.includes`, `.some`, `.every` and a plain boolean pass; Biome's `nursery/useExpectToContain` reads a wrapped `.includes`. |
 | `noLengthAboveZeroAssertion` | strict | information | 🟡 | An `expect(<value>.length)`, with or without a message argument, matched with `toBeGreaterThan(0)` or `toBeGreaterThanOrEqual(1)`: the test only says the list is not empty. | Any other number, `toHaveLength` and checks on the items pass. A search whose result count nobody can know ahead still reports. |
-| `noSwallowedRejection` | strict | warning | 🟡 | A `.catch(...)` whose callback is an arrow function that only returns `undefined`, `null`, `false`, an empty string, an empty array or an empty object, whatever its parameters: the rejection becomes an empty value and the error is lost. | An empty block body (Biome's `noEmptyBlockStatements` reads it), a named value, a function call and a real value pass. A read whose missing answer the next line checks still reports. |
+| `noSwallowedRejection` | strict | warning | 🟡 | A `.catch(...)` whose callback is an arrow function that only returns `undefined`, `null`, `false`, an empty string, an empty array or an empty object, whatever its parameters: the rejection becomes an empty value and the error is lost. | An empty block body (Biome's `noEmptyBlockStatements` reads it), a named value, a function call and a real value pass. On a local `const` promise, two shapes pass: `original.catch(...)` as its own statement when `return original` ends the function and is its only return, and `await original.catch(...)` when the next statement is `await expect(original).rejects.<matcher>(...)`. A read whose missing answer the next line checks still reports. |
 | `noCatchReturnsFallback` | strict | warning | 🟡 | A catch with no `throw` that never reads its error, makes no logging call and returns `undefined`, `null`, `false`, an empty string, an empty array or an empty object. A logging call is any `console` method, or `error`, `warn`, `log`, `debug` or `info` on `logger` or `log`; any other call, such as cleanup, does not count. | A try block that calls `JSON.parse` or builds `new URL` passes, and so does a bare `return`. `return true` and success objects belong to `noCatchReportsSuccess`. A best-effort read that returns an empty list still reports. |
 
 Risk is the chance of a false positive:
