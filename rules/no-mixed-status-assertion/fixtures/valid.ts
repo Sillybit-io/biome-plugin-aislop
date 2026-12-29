@@ -50,3 +50,11 @@ test("the status compared directly, with the context as the message", () => {
   expect(run.status, JSON.stringify(run)).toBe("completed")
   expect(status, `status: ${status} ${JSON.stringify(body)}`).toBe("completed")
 })
+
+test("grouped forms of the other checks", () => {
+  expect((render`status: ${status} ${JSON.stringify(body)}`)).toContain((" completed "))
+  expect((`status: ${status} ${JSON.stringify(body)}`)).toContain(("completed"))
+  expect((`status: ${status} ${output}`)).toContain((" completed "));
+  (expect(`status: ${status} ${JSON.stringify(body)}`).not).toContain(" failed ");
+  (expect(status, `status: ${status} ${JSON.stringify(body)}`)).toBe((" completed "))
+})

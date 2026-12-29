@@ -12,7 +12,7 @@ async function reportedLines(name: string): Promise<number[]> {
 }
 
 test("noMixedStatusAssertion reports each mixed search once, for a bare and a member status", async () => {
-  expect(await reportedLines("invalid.ts")).toEqual([8, 9, 10, 11, 12, 20])
+  expect(await reportedLines("invalid.ts")).toEqual([8, 9, 10, 11, 12, 20, 30, 31, 32, 33, 34])
 })
 
 test("a mixed search accepts a wrong status that a direct comparison rejects", async () => {

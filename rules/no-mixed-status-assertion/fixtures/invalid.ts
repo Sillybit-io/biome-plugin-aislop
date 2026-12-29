@@ -25,3 +25,11 @@ export function expectCompleted(label: string, attempt: number, response: Respon
 export function expectCompletedStatus(label: string, attempt: number, text: string) {
   expect(status, `${label} #${attempt}: ${JSON.stringify({ text })}`).toBe("completed")
 }
+
+test("the parts of the search are grouped", () => {
+  expect((`status: ${status} ${JSON.stringify(body)}`)).toContain(" completed ")
+  expect(`status: ${status} ${JSON.stringify(body)}`).toContain((" completed "))
+  expect(((`status: ${(run.status)} ${(JSON.stringify)(body)}`))).toContain((` completed `) as string);
+  (expect(`status: ${status} ${JSON.stringify(body)}`)).toContain(" completed ");
+  (expect(`status: ${run["status"]} ${JSON.stringify(body)}`).toContain)(" completed ")
+})

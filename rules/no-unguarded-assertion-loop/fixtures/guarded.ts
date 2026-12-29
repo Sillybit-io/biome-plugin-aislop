@@ -119,3 +119,40 @@ test("a filled list projected through a grouped map", () => {
   expect((rows.map)((row) => row.id)).toEqual(["r1", "r2"])
   for (const row of rows) expect(row.total).toBe(3)
 })
+
+test("a grouped count", async () => {
+  const [first, second] = [load(), load()];
+  (expect(rows)).toHaveLength(2)
+  for (const row of rows) expect(row.total).toBe(3);
+  ((expect)(first).toHaveLength)(2)
+  for (const row of first) expect(row.total).toBe(3)
+  await (expect(second.length) as ReturnType<typeof expect>)["toBe"]((2))
+  for (const row of second) expect(row.total).toBe(3)
+})
+
+test("a list at a grouped index, with other changes after the check", () => {
+  const index = nested.groups.length - 1
+  expect(nested.groups[(0)].items).toHaveLength(2)
+  nested.groups[(1)].items = []
+  nested.groups[index].items[0] = { id: "r3", total: 3 }
+  nested.groups[index].items.slice(1)
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+})
+
+test("a list with an item that an empty list lacks", () => {
+  const notes: (string | null | undefined)[] = rows.map(() => undefined)
+  expect(notes).toStrictEqual([undefined])
+  for (const note of notes) expect(note).toBeUndefined()
+  const labels: (string | null | undefined)[] = rows.map(() => null)
+  expect(labels).toEqual([undefined, null])
+  for (const label of labels) expect(label).not.toBe("")
+})
+
+test("a borrowed method that changes another list or nothing", () => {
+  const [loaded, other] = [load(), load()]
+  expect(loaded).toHaveLength(2)
+  loaded.splice.call(other, 0)
+  Array.prototype.push.apply(other, loaded)
+  loaded.slice.call(loaded, 1)
+  for (const row of loaded) expect(row.total).toBe(3)
+})

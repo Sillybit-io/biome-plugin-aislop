@@ -90,3 +90,12 @@ test("needs a selected slot that no spread can move or fill", () => {
     expect(result.label, String(plan)).toBe(free ? "Upgrade" : "Manage")
   }
 })
+
+test("needs two literals and a fixed selector, grouped or not", () => {
+  for (const paid of [true, false] as const) {
+    expect(result.seats).toBe(paid ? 1 : (result.seats))
+    expect(result.seats).toBe(result.free ? (1) : 0)
+    expect(paid ? (1) : 0).toBe(result.seats)
+    expect(result.seats).toBe(paid ? 1 : (result.seats ?? 0))
+  }
+})

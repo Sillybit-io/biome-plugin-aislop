@@ -25,7 +25,7 @@ test("noFallbackInAssertion reports a choice that no literal case slot is proven
   const sorted = findings.toSorted((left, right) => left.line - right.line)
   const lines = [
     17, 19, 21, 22, 23, 24, 25, 26, 27, 30, 32, 34, 35, 39, 41, 52, 56, 59, 62, 65, 71, 75, 78, 80,
-    87, 90,
+    87, 90, 96, 97, 98, 99,
   ]
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noFallbackInAssertion", line })))
 })

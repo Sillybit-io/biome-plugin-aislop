@@ -162,3 +162,57 @@ test("an awaited or a grouped check that an empty list passes", async () => {
   expect((rows.filter)((row) => row.total === 3)).toEqual(["r1"])
   for (const row of rows) expect(row.total).toBe(3)
 })
+
+test("a grouped check that an empty list passes", () => {
+  (expect(rows)).toHaveLength(0);
+  (expect(rows).not).toHaveLength(2);
+  (expect(other)).toHaveLength(2)
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("a list at a grouped or an unknown index", () => {
+  const index = nested.groups.length - 1
+  for (const row of nested.groups[(0)].items) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  nested.groups[(0)].items = []
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  nested.groups[index].items = []
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  nested.groups[index].items.pop()
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+})
+
+test("a member of an unknown name emptied after the check", () => {
+  const key = strict ? "items" : "extra"
+  expect(report.items).toHaveLength(2)
+  report[key].length = 0
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("a list that toEqual treats like an empty one", () => {
+  const missing = undefined
+  const none = [undefined, undefined]
+  expect(rows.map(() => undefined)).toEqual([undefined])
+  expect(rows.map(() => undefined)).toEqual([(void 0), missing])
+  expect(rows.map(() => undefined)).toEqual([,])
+  expect(rows.map(() => undefined)).toEqual(none)
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("a list changed through a borrowed method", () => {
+  const loaded = load()
+  expect(loaded).toHaveLength(2)
+  loaded.splice.call(loaded, 0)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2);
+  (Array.prototype.splice)["apply"]((loaded as Row[]), [0, 2])
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  report.items.pop.call(report.items)
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  nested.groups.reverse.call(nested.groups)
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+})

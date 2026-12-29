@@ -8,10 +8,14 @@ import {
   type SemanticModel,
 } from "@biomejs/runtime/plugin"
 import { functionScopeKinds } from "../shared/catch.ts"
-import { memberName, propertyName, ungroup } from "../shared/syntax.ts"
+import { isMember, propertyName, readAssertion, ungroup, unwrap } from "../shared/syntax.ts"
 
 const message =
   "aislop/noSwallowedRejection: this catch turns a rejection into an empty value and drops the error. Handle or log the error, or let it reject."
+
+const rejectionModifiers = new Set(["rejects", "not,rejects"])
+// Every object has these two methods, so awaiting them checks nothing.
+const matcherName = /^to(?!String$|LocaleString$)[A-Z]/
 
 type StandaloneCatch = { call: JsCallExpression; promise: string; awaited: boolean }
 
@@ -59,13 +63,8 @@ function standaloneCatch(statement: AnyJsAstNode | undefined): StandaloneCatch |
   }
   if (call?.kind !== "JS_CALL_EXPRESSION" || !swallows(call)) return undefined
   const method = ungroup(call.callee)
-  if (
-    method?.kind !== "JS_STATIC_MEMBER_EXPRESSION" &&
-    method?.kind !== "JS_COMPUTED_MEMBER_EXPRESSION"
-  ) {
-    return undefined
-  }
-  const promise = identifierName(ungroup(method.object))
+  if (!isMember(method)) return undefined
+  const promise = identifierName(unwrap(method.object))
   return promise === undefined ? undefined : { call, promise, awaited }
 }
 
@@ -103,29 +102,17 @@ function returnsPromise(list: AnyJsAstNode, promise: string): boolean {
   if (list.parent?.kind !== "JS_FUNCTION_BODY") return false
   const last = list.children().at(-1)
   if (last?.kind !== "JS_RETURN_STATEMENT") return false
-  return identifierName(ungroup(last.argument)) === promise && returnCount(list) === 1
+  return identifierName(unwrap(last.argument)) === promise && returnCount(list) === 1
 }
 
 /** True for `await expect(<promise>).rejects.<matcher>(...)` and `.rejects.not.<matcher>(...)`. */
 function assertsRejection(statement: AnyJsAstNode | undefined, promise: string): boolean {
   if (statement?.kind !== "JS_EXPRESSION_STATEMENT") return false
-  const wait = ungroup(statement.expression)
-  const assertion = wait?.kind === "JS_AWAIT_EXPRESSION" ? ungroup(wait.argument) : undefined
-  if (assertion?.kind !== "JS_CALL_EXPRESSION") return false
-  const matcher = assertion.callee
-  let rejects = matcher?.kind === "JS_STATIC_MEMBER_EXPRESSION" ? matcher.object : undefined
-  if (rejects?.kind === "JS_STATIC_MEMBER_EXPRESSION" && memberName(rejects) === "not") {
-    rejects = rejects.object
-  }
-  if (rejects?.kind !== "JS_STATIC_MEMBER_EXPRESSION" || memberName(rejects) !== "rejects") {
-    return false
-  }
-  const subject = rejects.object
-  if (subject?.kind !== "JS_CALL_EXPRESSION" || identifierName(subject.callee) !== "expect") {
-    return false
-  }
-  const [actual] = subject.arguments?.args ?? []
-  return actual?.kind !== "JS_SPREAD" && identifierName(ungroup(actual)) === promise
+  const wait = unwrap(statement.expression)
+  const assertion = wait?.kind === "JS_AWAIT_EXPRESSION" ? readAssertion(wait.argument) : undefined
+  if (assertion === undefined || !matcherName.test(assertion.matcher)) return false
+  if (!rejectionModifiers.has(assertion.modifiers.join())) return false
+  return identifierName(unwrap(assertion.actual)) === promise
 }
 
 // One statement list is one lexical scope, so a name declared and used directly in it is

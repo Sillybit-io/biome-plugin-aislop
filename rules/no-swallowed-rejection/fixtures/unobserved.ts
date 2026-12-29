@@ -174,3 +174,28 @@ test("the promise resolves to another value", async () => {
   await original.catch(() => undefined)
   await expect(original).resolves.not.toBe("name")
 })
+
+test("the awaited call is not a matcher", async () => {
+  const original = loadName()
+  await original.catch(() => undefined)
+  await expect(original).rejects.toString()
+})
+
+test("the grouped call is not a matcher", async () => {
+  const original = loadName()
+  await original.catch(() => undefined)
+  await (expect(original).rejects.not).toLocaleString()
+})
+
+test("the grouped assertion expects a value", async () => {
+  const original = loadName()
+  await original.catch(() => undefined)
+  await (expect(original).resolves).toBe("name")
+})
+
+test("the grouped assertion reads another promise", async () => {
+  const original = loadName()
+  const other = loadOther()
+  await original.catch(() => undefined)
+  await (expect(other).rejects).toThrow("no name")
+})

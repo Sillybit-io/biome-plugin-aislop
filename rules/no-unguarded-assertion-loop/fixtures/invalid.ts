@@ -58,3 +58,13 @@ test("collects the items in the test", () => {
   rows.forEach((row) => seen.push(row.id))
   for (const id of seen) expect(id).toMatch(/^r/)
 })
+
+test("checks each item through a grouped assertion", () => {
+  for (const row of rows) (expect(row.total)).toBe(3)
+  for (const row of rows) ((expect)(row.total).not.toBe)(4)
+  for (const row of rows) (expect(row.total).not)["toBe"](4)
+});
+
+(test)("is grouped itself", () => {
+  for (const row of rows) expect(row.total).toBe(3)
+})

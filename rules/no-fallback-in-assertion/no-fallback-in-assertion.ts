@@ -125,7 +125,7 @@ function isFixedSelector(test: AnyJsExpression | undefined, model: SemanticModel
 
 function isFixedExpectation(node: AnyJsAstNode, model: SemanticModel): boolean {
   if (node.kind !== "JS_CONDITIONAL_EXPRESSION") return false
-  if (!isLiteral(node.consequent) || !isLiteral(node.alternate)) return false
+  if (![node.consequent, node.alternate].map(withoutAsConst).every(isLiteral)) return false
   let list = node.parent
   while (list?.kind === "JS_PARENTHESIZED_EXPRESSION") list = list.parent
   const call = list?.kind === "JS_CALL_ARGUMENT_LIST" ? list.parent?.parent : undefined

@@ -44,3 +44,12 @@ test("a match call, a saved pattern or another optional value", () => {
 test("a matcher that is not an equality", () => {
   expect(/build (\d+)/.exec(page)?.[1]).toContain(/build (\d+)/.exec(feed)?.[1])
 })
+
+test("a grouped negation or a key that is not a capture number", () => {
+  (expect(/build (\d+)/.exec(page)?.[1]).not).toBe(/build (\d+)/.exec(feed)?.[1])
+  expect(/build (\d+)/.exec(page)?.[(0)]).toBe(/build (\d+)/.exec(feed)?.[0x0])
+  expect(/build (\d+)/.exec(page)?.[("1")]).toBe(/build (\d+)/.exec(feed)?.[("1")])
+  expect(/build (\d+)/.exec(page)?.[(index)]).toBe(/build (\d+)/.exec(feed)?.[(index)])
+  expect(/build (\d+)/.exec(page)?.[1.5]).toBe(/build (\d+)/.exec(feed)?.[1.5])
+  expect(/build (\d+)/.exec(page)?.[-1]).toBe(/build (\d+)/.exec(feed)?.[-1])
+})

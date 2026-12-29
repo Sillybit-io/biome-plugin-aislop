@@ -54,3 +54,11 @@ for (const [paid, ...extras] of [
     expect(render("team")).toBe(paid ? "Paid" : "Free")
   })
 }
+
+test("reads a choice with grouped literals", () => {
+  for (const paid of [true, false] as const) {
+    expect(Number(paid)).toBe(paid ? (1) : 0)
+    expect(Number(paid)).toBe((paid ? 1 : ((0))))
+    expect(render("team")).toContain(paid ? ("Manage" as const) : "Upgrade")
+  }
+})

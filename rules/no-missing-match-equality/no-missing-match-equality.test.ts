@@ -8,7 +8,7 @@ const fixture = (name: string) => join(import.meta.dir, "fixtures", name)
 test("noMissingMatchEquality reports each equality of two optional captures once, at its first line", async () => {
   const findings = await lintFixture(rule, fixture("invalid.ts"))
   const sorted = findings.toSorted((left, right) => left.line - right.line)
-  const lines = [7, 8, 9, 10, 11, 12, 13]
+  const lines = [7, 8, 9, 10, 11, 12, 13, 21, 22, 23, 24, 25, 26]
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noMissingMatchEquality", line })))
 })
 

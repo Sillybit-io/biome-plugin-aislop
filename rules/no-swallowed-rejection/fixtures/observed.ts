@@ -54,3 +54,21 @@ test("the rejection is not the given one", async () => {
   await original.catch(() => undefined)
   await expect(original).rejects.not.toThrow("permission denied")
 })
+
+test("the modifier may be grouped", async () => {
+  const original = loadName()
+  await original.catch(() => undefined)
+  await (expect(original).rejects).toThrow("no name")
+})
+
+test("every part of the assertion may be grouped", async () => {
+  const original = loadName()
+  await (original as Promise<string>).catch(() => undefined)
+  await (((expect)((original)!))["rejects"].not.toThrow)("permission denied")
+})
+
+export async function returnsGroupedOriginal() {
+  const original = loadName()
+  original.catch(() => undefined)
+  return (original as Promise<string>)
+}

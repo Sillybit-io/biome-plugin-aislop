@@ -31,7 +31,7 @@ test("noSwallowedRejection reports each catch once when nothing proves the origi
   const sorted = findings.toSorted((left, right) => left.line - right.line)
   const lines = [
     11, 19, 27, 35, 42, 48, 53, 59, 65, 75, 82, 89, 90, 95, 102, 108, 115, 121, 128, 134, 142, 148,
-    155, 161, 167, 174,
+    155, 161, 167, 174, 180, 186, 192, 199,
   ]
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noSwallowedRejection", line })))
 })
