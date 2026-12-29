@@ -71,11 +71,29 @@ const controlEscapes = new Map([
 ])
 const nameUses = nodeKinds("JS_REFERENCE_IDENTIFIER", "JS_IDENTIFIER_ASSIGNMENT")
 const identifierBindings = nodeKinds("JS_IDENTIFIER_BINDING")
+const statementLists = new Set(["JS_STATEMENT_LIST", "JS_MODULE_ITEM_LIST"])
+const loopKinds = new Set([
+  "JS_FOR_STATEMENT",
+  "JS_FOR_IN_STATEMENT",
+  "JS_FOR_OF_STATEMENT",
+  "JS_WHILE_STATEMENT",
+  "JS_DO_WHILE_STATEMENT",
+])
 
 type Collection = { root: AnyJsIdentifierReference; names: string[] }
 type Assertion = NonNullable<ReturnType<typeof readAssertion>>
-/** A direct statement of a test, seen through the statements that can run before it. */
-type Place = { model: SemanticModel; earlier: readonly AnyJsAstNode[] }
+/** A point in a run of one function or of the module, where an expression is read. */
+type Place = {
+  model: SemanticModel
+  /** The scope depth of that function. Other functions can change a name from outside it. */
+  depth: number
+  /** The nodes of the same run that can run before this point. */
+  earlier: readonly AnyJsAstNode[]
+  /** The names whose values are being read, so that `const list = [...list]` ends. */
+  seen: readonly string[]
+}
+/** The items that a list surely holds; an open list can hold others too. */
+type Items = { known: readonly AnyJsAstNode[]; isOpen: boolean }
 /** What an expression reads from an empty collection; `?.` skips the rest of its chain. */
 type EmptyRead = "list" | "missing" | "skipped" | "other"
 
@@ -147,65 +165,116 @@ function constantKey(member: AnyJsAstNode | undefined, model: SemanticModel): st
   return keyName(constantValue(member, model))
 }
 
-/** True when the use of an object at `node` writes one of its keys. */
-function writesKey(node: AnyJsAstNode, model: SemanticModel): boolean {
+/** True when the use of an object at `node` can write one of its keys that `matters`. */
+function writesKey(
+  node: AnyJsAstNode,
+  model: SemanticModel,
+  matters: (key: string) => boolean,
+): boolean {
   const { parent } = node
   if (parent?.kind === "JS_IDENTIFIER_EXPRESSION" || isWrapper(parent)) {
-    return writesKey(parent, model)
+    return writesKey(parent, model, matters)
   }
-  if (parent?.kind === "JS_STATIC_MEMBER_ASSIGNMENT") return true
-  if (parent?.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") return true
+  if (
+    parent?.kind === "JS_STATIC_MEMBER_ASSIGNMENT" ||
+    parent?.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT"
+  ) {
+    const key = constantKey(parent.member, model)
+    return key === undefined || matters(key)
+  }
   const call = callOn(node)
   return call !== undefined && writerName(call, model) !== undefined
 }
 
-/** The name that `expression` is, with every use of it. */
-function readName(expression: AnyJsAstNode | undefined, model: SemanticModel) {
-  const node = unwrap(expression)
-  if (node?.kind !== "JS_IDENTIFIER_EXPRESSION" || node.name === undefined) return undefined
-  const uses = model.binding(node.name)?.allReferences() ?? []
-  return { text: node.name.text, uses: uses.map((use) => use.syntax()) }
+/** The nodes of one list that can run before the one at `index`. */
+function earlierNodes(nodes: readonly AnyJsAstNode[], index: number): AnyJsAstNode[] {
+  // A function declared below can be called above.
+  return nodes.filter(
+    (other, position) => position < index || other.kind === "JS_FUNCTION_DECLARATION",
+  )
 }
 
-/** The number of items in a list, or Infinity when only a run can tell it. */
-function itemCount(
-  expression: AnyJsAstNode | undefined,
-  model: SemanticModel,
-  seen: readonly string[],
-): number {
-  const list = constantValue(expression, model)
-  const name = readName(expression, model)
-  const isChanged = name?.uses.some((use) => writesKey(use, model) || resizes(use, [], model))
-  if (list?.kind !== "JS_ARRAY_EXPRESSION" || isChanged || seen.includes(name?.text ?? "")) {
-    return Number.POSITIVE_INFINITY
+/** The uses of `name` that can run before `place`. */
+function earlierUses(name: AnyJsIdentifierReference, place: Place): AnyJsAstNode[] {
+  const { model } = place
+  const depth = scopeDepth(name, model)
+  if (depth === undefined || depth < place.depth) {
+    const uses = model.binding(name)?.allReferences() ?? []
+    return uses.map((use) => use.syntax())
   }
-  const names = name === undefined ? seen : [...seen, name.text]
-  return list.elements
-    .map((item) => (item.kind === "JS_SPREAD" ? itemCount(item.argument, model, names) : 1))
-    .reduce((total, count) => total + count, 0)
+  return place.earlier
+    .flatMap((node) => [...node.descendants(nameUses)])
+    .filter((use) => use.text === name.text && scopeDepth(use, model) === depth)
+}
+
+/** The place where the variable called `name` gets its first value. */
+function declarationPlace(name: AnyJsIdentifierReference, place: Place): Place {
+  const binding = place.model.binding(name)
+  const path = binding?.syntax().ancestors() ?? []
+  const end = path.findIndex((node) => statementLists.has(node.kind))
+  const earlier = path.slice(1, end + 1).flatMap((list, level) => {
+    const nodes = list.children()
+    // Nodes have no identity, but one list cannot declare the same `const` twice.
+    return earlierNodes(
+      nodes,
+      nodes.findLastIndex((node) => node.text === path[level]?.text),
+    )
+  })
+  const depth = binding?.scope().ancestors().length ?? 0
+  return { ...place, depth, earlier, seen: [...place.seen, name.text] }
+}
+
+/** The value of `expression`, also one that a `const` holds, with the earlier uses of that `const`. */
+function readValue(expression: AnyJsAstNode | undefined, place: Place) {
+  const value = unwrap(expression)
+  if (value?.kind !== "JS_IDENTIFIER_EXPRESSION" || value.name === undefined) {
+    return { value, uses: [], place }
+  }
+  return {
+    value: place.seen.includes(value.name.text) ? undefined : constantValue(value, place.model),
+    uses: earlierUses(value.name, place),
+    place: declarationPlace(value.name, place),
+  }
+}
+
+/** The items at `place` of an array literal or of a `const` that holds one. */
+function readItems(expression: AnyJsAstNode | undefined, place: Place): Items {
+  const list = readValue(expression, place)
+  if (
+    list.value?.kind !== "JS_ARRAY_EXPRESSION" ||
+    list.uses.some((use) => resizes(use, [], place))
+  ) {
+    return { known: [], isOpen: true }
+  }
+  const parts = list.value.elements.map((item) =>
+    item.kind === "JS_SPREAD"
+      ? readItems(item.argument, list.place)
+      : { known: [item], isOpen: false },
+  )
+  const known = parts.flatMap((part) => part.known)
+  const isAdded = (key: string) => Number(key) >= known.length
+  const isOpen =
+    parts.some((part) => part.isOpen) ||
+    list.uses.some((use) => writesKey(use, place.model, isAdded))
+  return { known, isOpen }
 }
 
 /** True when `expression` holds `key` for a copy, or when only a run can tell. */
-function canHold(
-  expression: AnyJsAstNode | undefined,
-  key: string,
-  model: SemanticModel,
-  seen: readonly string[] = [],
-): boolean {
-  const source = constantValue(expression, model)
-  const isList = source?.kind === "JS_ARRAY_EXPRESSION"
+function canHold(expression: AnyJsAstNode | undefined, key: string, place: Place): boolean {
+  const source = readValue(expression, place)
+  const isList = source.value?.kind === "JS_ARRAY_EXPRESSION"
   // Copying the keys of a list leaves out its `length`.
   if (isList && key === "length") return false
-  const name = readName(expression, model)
-  if (seen.includes(name?.text ?? "")) return true
-  if (name?.uses.some((use) => writesKey(use, model))) return true
-  if (isList) return indexKey.test(key) && Number(key) < itemCount(expression, model, seen)
-  if (source?.kind !== "JS_OBJECT_EXPRESSION") return true
-  const names = name === undefined ? seen : [...seen, name.text]
-  return source.members.some((member) =>
+  if (source.uses.some((use) => writesKey(use, place.model, (name) => name === key))) return true
+  if (isList) {
+    const { known, isOpen } = readItems(expression, place)
+    return indexKey.test(key) && (isOpen || Number(key) < known.length)
+  }
+  if (source.value?.kind !== "JS_OBJECT_EXPRESSION") return true
+  return source.value.members.some((member) =>
     member.kind === "JS_SPREAD"
-      ? canHold(member.argument, key, model, names)
-      : (objectKey(member, model) ?? key) === key,
+      ? canHold(member.argument, key, source.place)
+      : (objectKey(member, place.model) ?? key) === key,
   )
 }
 
@@ -221,12 +290,13 @@ function objectKey(member: AnyJsObjectMember, model: SemanticModel): string | un
 }
 
 /** True when a call such as `Object.assign(node, { key })` can write `key` on its first argument. */
-function canWrite(call: JsCallExpression, key: string, model: SemanticModel): boolean {
+function canWrite(call: JsCallExpression, key: string, place: Place): boolean {
+  const { model } = place
   const writer = writerName(call, model)
   if (writer === undefined) return false
   const [, ...others] = call.arguments?.args ?? []
   if (keyWriters.has(writer)) return (constantKey(others[0], model) ?? key) === key
-  return others.some((other) => canHold(other, key, model))
+  return others.some((other) => canHold(other, key, place))
 }
 
 /** True when a call returns its first argument, as `Object.assign` and a borrowed `sort` do. */
@@ -236,12 +306,13 @@ function returnsArgument(call: JsCallExpression, model: SemanticModel): boolean 
 }
 
 /** True when the use of a collection's root at `node` can change the size of `root.<names>`. */
-function resizes(node: AnyJsAstNode | undefined, names: string[], model: SemanticModel): boolean {
+function resizes(node: AnyJsAstNode | undefined, names: string[], place: Place): boolean {
+  const { model } = place
   if (node?.kind === "JS_IDENTIFIER_ASSIGNMENT") return true
   const parent = node?.parent
   if (node === undefined || parent === undefined) return false
   if (parent.kind === "JS_IDENTIFIER_EXPRESSION" || isWrapper(parent)) {
-    return resizes(parent, names, model)
+    return resizes(parent, names, place)
   }
   const [next, ...rest] = names
   const written = next ?? "length"
@@ -253,9 +324,9 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], model: Semanti
   if (parent.kind === "JS_CALL_ARGUMENT_LIST") {
     const call = callOn(node)
     if (call === undefined) return false
-    if (canWrite(call, written, model)) return true
+    if (canWrite(call, written, place)) return true
     if (isChangedBy(borrowedMethod(call))) return true
-    return returnsArgument(call, model) && resizes(call, names, model)
+    return returnsArgument(call, model) && resizes(call, names, place)
   }
   if (parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") {
     return (constantKey(parent.member, model) ?? written) === written
@@ -266,10 +337,10 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], model: Semanti
   // A key that only a run can tell may be the next one.
   const canBeNext =
     name === next || (name === undefined && parent.kind === "JS_COMPUTED_MEMBER_EXPRESSION")
-  if (next !== undefined && canBeNext) return resizes(parent, rest, model)
+  if (next !== undefined && canBeNext) return resizes(parent, rest, place)
   const call = callOf(parent)
   if (call === undefined) return false
-  return isChangedBy(name) || (reorderingMethods.has(name ?? "") && resizes(call, names, model))
+  return isChangedBy(name) || (reorderingMethods.has(name ?? "") && resizes(call, names, place))
 }
 
 // The scopes visible from one place form a single chain, so a name and a scope depth
@@ -278,18 +349,38 @@ function scopeDepth(name: AnyJsIdentifierReference, model: SemanticModel): numbe
   return model.binding(name)?.scope().ancestors().length
 }
 
-function changesSize(
-  statement: AnyJsAstNode,
-  { root, names }: Collection,
-  model: SemanticModel,
-): boolean {
-  const depth = scopeDepth(root, model)
-  return statement
-    .descendants(nameUses)
-    .some(
-      (use) =>
-        use.text === root.text && scopeDepth(use, model) === depth && resizes(use, names, model),
-    )
+/** The place inside `node`, before its first child runs. */
+function enter(node: AnyJsAstNode, place: Place): Place {
+  if (functionScopeKinds.has(node.kind)) {
+    const depth = place.model.scope(node)?.ancestors().length ?? 0
+    return { ...place, depth, earlier: [] }
+  }
+  // The end of a loop runs before its next start.
+  return loopKinds.has(node.kind) ? { ...place, earlier: [...place.earlier, node] } : place
+}
+
+/** The place of the child at `index`, inside the node that `place` entered. */
+function childPlace(children: readonly AnyJsAstNode[], index: number, place: Place): Place {
+  return { ...place, earlier: [...place.earlier, ...earlierNodes(children, index)] }
+}
+
+function changesSize(node: AnyJsAstNode, collection: Collection, place: Place): boolean {
+  const { root, names } = collection
+  const depth = scopeDepth(root, place.model)
+  const isResized = (use: AnyJsAstNode, at: Place) =>
+    (use.kind === "JS_REFERENCE_IDENTIFIER" || use.kind === "JS_IDENTIFIER_ASSIGNMENT") &&
+    use.text === root.text &&
+    scopeDepth(use, place.model) === depth &&
+    resizes(use, names, at)
+  const find = (current: AnyJsAstNode, at: Place): boolean => {
+    if (isResized(current, at)) return true
+    const children = current.children()
+    const inner = enter(current, at)
+    return children.some((child, index) => find(child, childPlace(children, index, inner)))
+  }
+  // Most nodes change nothing, whatever runs before them. Only the others need the exact order.
+  const after = { ...place, depth: Number.POSITIVE_INFINITY }
+  return node.descendants(nameUses).some((use) => isResized(use, after)) && find(node, place)
 }
 
 function constantInitializer(declarator: AnyJsAstNode | undefined): AnyJsAstNode | undefined {
@@ -308,28 +399,6 @@ function constantValue(
   const node = unwrap(expression)
   if (node?.kind !== "JS_IDENTIFIER_EXPRESSION" || node.name === undefined) return node
   return constantInitializer(model.binding(node.name)?.syntax().parent)
-}
-
-/** True when the list in the `const` called `name` can have another size at this place. */
-function isResized(name: AnyJsIdentifierReference, { model, earlier }: Place): boolean {
-  const binding = model.binding(name)
-  const statement = binding?.syntax().parent?.parent?.parent?.parent
-  // Nodes have no identity. No other statement list around this place has the same text.
-  if (statement?.parent?.text === earlier[0]?.parent?.text) {
-    return earlier.some((other) => changesSize(other, { root: name, names: [] }, model))
-  }
-  return binding?.allReferences().some((use) => resizes(use.syntax(), [], model)) ?? false
-}
-
-/** The items, without spreads, of an array literal or of an unchanged `const` that holds one. */
-function listedItems(expression: AnyJsAstNode | undefined, place: Place): AnyJsAstNode[] {
-  const list = constantValue(expression, place.model)
-  if (list?.kind !== "JS_ARRAY_EXPRESSION") return []
-  const holder = unwrap(expression)
-  if (holder?.kind === "JS_IDENTIFIER_EXPRESSION" && holder.name !== undefined) {
-    if (isResized(holder.name, place)) return []
-  }
-  return list.elements.filter((item) => item.kind !== "JS_SPREAD")
 }
 
 /** Reads the `const` called `name` as if `source` were empty. */
@@ -391,11 +460,6 @@ function canBeMissing(item: AnyJsAstNode, source: Collection, model: SemanticMod
   return ["missing", "skipped"].includes(readEmpty(item, source, model))
 }
 
-function isEmptyArray(expression: AnyJsAstNode | undefined): boolean {
-  const list = unwrap(expression)
-  return list?.kind === "JS_ARRAY_EXPRESSION" && list.elements.length === 0
-}
-
 function numberValue(expression: AnyJsAstNode | undefined, model: SemanticModel): number {
   return numericValue(constantValue(expression, model))
 }
@@ -411,14 +475,15 @@ function provesItems(assertion: Assertion, source: Collection, place: Place): bo
   const { model } = place
   const { matcher, modifiers } = assertion
   const [expected] = assertion.expected
+  const { known, isOpen } = readItems(expected, place)
   if (modifiers.length > 0) {
-    return modifiers.join() === "not" && matcher === "toEqual" && isEmptyArray(expected)
+    const isEmpty = known.length === 0 && !isOpen
+    return modifiers.join() === "not" && matcher === "toEqual" && isEmpty
   }
   if (matcher === "toHaveLength") return numberValue(expected, model) > 0
   if (membershipMatchers.has(matcher)) return expected !== undefined
-  const items = listedItems(expected, place)
-  if (matcher === "toStrictEqual") return items.length > 0
-  return matcher === "toEqual" && items.some((item) => !canBeMissing(item, source, model))
+  if (matcher === "toStrictEqual") return known.length > 0
+  return matcher === "toEqual" && known.some((item) => !canBeMissing(item, source, model))
 }
 
 function provesLength(assertion: Assertion, model: SemanticModel): boolean {
@@ -478,29 +543,26 @@ function checksItems(loop: JsForOfStatement, model: SemanticModel): boolean {
   return loop.body !== undefined && hasItemCheck(loop.body)
 }
 
-function checkStatements(statements: readonly AnyJsAstNode[], model: SemanticModel): void {
+function checkStatements(statements: readonly AnyJsAstNode[], start: Place): void {
   const proven = new Map<string, Collection>()
   for (const [index, statement] of statements.entries()) {
-    // A function declared below can be called above.
-    const earlier = statements.filter(
-      (other, position) => position < index || other.kind === "JS_FUNCTION_DECLARATION",
-    )
+    const place = childPlace(statements, index, start)
     if (statement.kind === "JS_FOR_OF_STATEMENT" && statement.awaitToken === undefined) {
       const collection = readCollection(statement.expression)
       const unguarded = collection !== undefined && !proven.has(collectionKey(collection))
       if (
         unguarded &&
-        listedItems(statement.expression, { model, earlier }).length === 0 &&
-        checksItems(statement, model)
+        readItems(statement.expression, place).known.length === 0 &&
+        checksItems(statement, start.model)
       ) {
         registerDiagnostic(statement, "information", message)
       }
     }
     for (const [key, collection] of proven) {
-      if (changesSize(statement, collection, model)) proven.delete(key)
+      if (changesSize(statement, collection, place)) proven.delete(key)
     }
-    const collection = provenCollection(statement, { model, earlier })
-    if (collection !== undefined && !changesSize(statement, collection, model)) {
+    const collection = provenCollection(statement, place)
+    if (collection !== undefined && !changesSize(statement, collection, place)) {
       proven.set(collectionKey(collection), collection)
     }
   }
@@ -528,7 +590,8 @@ export const noUnguardedAssertionLoop = defineRule({
         continue
       }
       if (callback.body?.kind === "JS_FUNCTION_BODY") {
-        checkStatements(callback.body.statements, context.model)
+        const run = { model: context.model, depth: 0, earlier: [], seen: [] }
+        checkStatements(callback.body.statements, enter(callback, run))
       }
     }
   },

@@ -283,3 +283,66 @@ test("an indexed list next to another key that reads like its number", () => {
   Object.assign(groups, { 0x0: [], 1.5: [], 0x10: [] })
   for (const row of groups[1]) expect(row.total).toBe(3)
 })
+
+test("an indexed list, with a later change to the copied list", () => {
+  const groups = loadGroups()
+  const one: Row[][] = [[]]
+  const change: { extra: number; 1?: Row[] } = { extra: 1 }
+  const copy = [...one]
+  const twice = [...copy]
+  one[0] = []
+  change.extra = 2
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, [...one])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, change)
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  if (groups.length > 2) {
+    Object.assign(groups, { ...one })
+    one.push([])
+  }
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, [...twice])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  one.push([])
+  one[1] = []
+  change[1] = []
+  copy.push([])
+})
+
+const fixedRows = [{ id: "r1", total: 3 }]
+const copiedRows = [...fixedRows]
+
+test("a list copied from a fixed one", () => {
+  const fixed = [{ id: "r1", total: 3 }]
+  const copy = [...fixed]
+  const nested = [...load(), ...[...copy]]
+  const literal = [...[{ id: "r1", total: 3 }]] as const
+  fixed.pop()
+  for (const row of copy) expect(row.total).toBe(3)
+  for (const row of nested) expect(row.total).toBe(3)
+  for (const row of literal) expect(row.total).toBe(3)
+  for (const row of copiedRows) expect(row.total).toBe(3)
+  copy.pop()
+})
+
+test("a filled list written with a spread", () => {
+  const [first, second, third, fourth, fifth] = [load(), load(), load(), load(), load()]
+  const ids = ["r1"]
+  const none: Row[] = []
+  expect(first.map((row) => row.id)).toEqual([...ids])
+  for (const row of first) expect(row.total).toBe(3)
+  expect(second).toStrictEqual([...[{ id: "r1", total: 3 }]])
+  for (const row of second) expect(row.total).toBe(3)
+  expect(third.map((row) => row.id)).toEqual([...load().map((row) => row.id), ...ids])
+  for (const row of third) expect(row.total).toBe(3)
+  expect(fourth.map(() => undefined)).toStrictEqual([...[undefined]])
+  for (const row of fourth) expect(row.total).toBe(3)
+  expect(fifth).not.toEqual([...none])
+  for (const row of fifth) expect(row.total).toBe(3)
+  ids.pop()
+  none.push({ id: "r1", total: 3 })
+})

@@ -453,3 +453,86 @@ test("a const that spreads itself", () => {
   Object.assign(groups, change)
   for (const row of groups[1]) expect(row.total).toBe(3)
 })
+
+test("an indexed list, with an earlier change to the copied list", () => {
+  const groups = loadGroups()
+  const one: Row[][] = [[]]
+  const written: Row[][] = [[]]
+  const change: { extra: number; 1?: Row[] } = { extra: 1 }
+  const grown: Row[][] = [[]]
+  expect(groups[1]).toHaveLength(2)
+  one.push([])
+  Object.assign(groups, [...one])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  written[1] = []
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, [...written])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  change[1] = []
+  expect(groups[1]).toHaveLength(2)
+  Object.assign(groups, change)
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  for (const _ of rows) {
+    Object.assign(groups, [...grown])
+    grown.push([])
+  }
+  for (const row of groups[1]) expect(row.total).toBe(3)
+})
+
+test("an indexed list, with a copied list that a function changes", () => {
+  const groups = loadGroups()
+  const one: Row[][] = [[]]
+  const two: Row[][] = [[]]
+  expect(groups[1]).toHaveLength(2)
+  grow()
+  Object.assign(groups, [...one])
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  const copy = () => Object.assign(groups, [...two])
+  two.push([])
+  copy()
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  function grow() {
+    one.push([])
+  }
+})
+
+const sharedRows = [{ id: "r1", total: 3 }]
+
+test("a shared list changed by another test", () => {
+  expect(sharedRows.pop()).toBeDefined()
+})
+
+test("a list copied from an empty, a changed or an unknown one", () => {
+  const none: Row[] = []
+  const fixed = [{ id: "r1", total: 3 }]
+  fixed.pop()
+  const empty = [...none]
+  const drained = [...fixed]
+  const unknown = [...load()]
+  const changed = [...[{ id: "r1", total: 3 }]]
+  const shared = [...sharedRows]
+  changed.pop()
+  for (const row of empty) expect(row.total).toBe(3)
+  for (const row of drained) expect(row.total).toBe(3)
+  for (const row of unknown) expect(row.total).toBe(3)
+  for (const row of changed) expect(row.total).toBe(3)
+  for (const row of shared) expect(row.total).toBe(3)
+})
+
+test("a list written with a spread that an empty list passes", () => {
+  const none: Row[] = []
+  const ids = ["r1"]
+  const missing = [undefined]
+  ids.pop()
+  expect(rows).toEqual([...none])
+  expect(rows).toStrictEqual([...[]])
+  expect(rows).toEqual([...load()])
+  expect(rows.map((row) => row.id)).toEqual([...ids])
+  expect(rows.map(() => undefined)).toEqual([...[undefined]])
+  expect(rows.map(() => undefined)).toEqual([...missing, ...[,]])
+  expect(rows).toEqual([...[rows[0]]])
+  expect(rows).not.toEqual([...load()])
+  for (const row of rows) expect(row.total).toBe(3)
+})
