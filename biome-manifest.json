@@ -16,7 +16,7 @@
         "noDoubleAssertion": "./rules/no-double-assertion/no-double-assertion.grit",
         "noElidedCode": "./rules/no-elided-code/no-elided-code.ts",
         "noEmojiInComment": "./rules/no-emoji-in-comment/no-emoji-in-comment.ts",
-        "noFallbackInAssertion": "./rules/no-fallback-in-assertion/no-fallback-in-assertion.grit",
+        "noFallbackInAssertion": "./rules/no-fallback-in-assertion/no-fallback-in-assertion.ts",
         "noFilePathInComment": "./rules/no-file-path-in-comment/no-file-path-in-comment.ts",
         "noFileSummaryComment": "./rules/no-file-summary-comment/no-file-summary-comment.ts",
         "noFillerJsDoc": "./rules/no-filler-js-doc/no-filler-js-doc.ts",
@@ -25,6 +25,8 @@
         "noHedgingComment": "./rules/no-hedging-comment/no-hedging-comment.ts",
         "noLengthAboveZeroAssertion": "./rules/no-length-above-zero-assertion/no-length-above-zero-assertion.grit",
         "noLongCommentWall": "./rules/no-long-comment-wall/no-long-comment-wall.ts",
+        "noMissingMatchEquality": "./rules/no-missing-match-equality/no-missing-match-equality.ts",
+        "noMixedStatusAssertion": "./rules/no-mixed-status-assertion/no-mixed-status-assertion.ts",
         "noNarratorComment": "./rules/no-narrator-comment/no-narrator-comment.ts",
         "noNotImplementedStub": "./rules/no-not-implemented-stub/no-not-implemented-stub.grit",
         "noPlaceholderValue": "./rules/no-placeholder-value/no-placeholder-value.ts",
@@ -35,9 +37,10 @@
         "noSingleLetterName": "./rules/no-single-letter-name/no-single-letter-name.grit",
         "noSilentCatch": "./rules/no-silent-catch/no-silent-catch.ts",
         "noStepComment": "./rules/no-step-comment/no-step-comment.ts",
-        "noSwallowedRejection": "./rules/no-swallowed-rejection/no-swallowed-rejection.grit",
+        "noSwallowedRejection": "./rules/no-swallowed-rejection/no-swallowed-rejection.ts",
         "noTautologicalAssertion": "./rules/no-tautological-assertion/no-tautological-assertion.grit",
         "noUncheckedFetchResponse": "./rules/no-unchecked-fetch-response/no-unchecked-fetch-response.ts",
+        "noUnguardedAssertionLoop": "./rules/no-unguarded-assertion-loop/no-unguarded-assertion-loop.ts",
         "noUntrackedTodo": "./rules/no-untracked-todo/no-untracked-todo.ts",
         "noVagueErrorMessage": "./rules/no-vague-error-message/no-vague-error-message.grit",
         "noValueHistoryInComment": "./rules/no-value-history-in-comment/no-value-history-in-comment.ts"
@@ -103,7 +106,10 @@
         "noBooleanWrappedAssertion",
         "noLengthAboveZeroAssertion",
         "noSwallowedRejection",
-        "noCatchReturnsFallback"
+        "noCatchReturnsFallback",
+        "noMissingMatchEquality",
+        "noUnguardedAssertionLoop",
+        "noMixedStatusAssertion"
       ]
     }
   }

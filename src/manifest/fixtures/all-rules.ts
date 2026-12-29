@@ -158,3 +158,17 @@ export function fallback(): number[] {
     return []
   }
 }
+
+test("compares two captures that can both be missing", () => {
+  expect(/id=(\d+)/.exec(x)?.[1]).toBe(/key=(\d+)/.exec(x)?.[1])
+})
+
+test("checks each word of a text that can be empty", () => {
+  const words = x.match(/\w+/g) ?? []
+  for (const word of words) expect(word).toBe("ready")
+})
+
+test("finds a status in text that holds other fields", () => {
+  const status = x
+  expect(`${status} ${JSON.stringify(items)}`).toContain(" ready ")
+})

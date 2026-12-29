@@ -1,4 +1,28 @@
-import type { AnyJsAstNode, AnyJsExpression } from "@biomejs/runtime/plugin"
+import type {
+  AnyJsAstNode,
+  AnyJsExpression,
+  JsComputedMemberExpression,
+  JsParenthesizedExpression,
+  JsStaticMemberExpression,
+  TsAsExpression,
+  TsNonNullAssertionExpression,
+  TsSatisfiesExpression,
+  TsTypeAssertionExpression,
+} from "@biomejs/runtime/plugin"
+
+type Wrapper =
+  | JsParenthesizedExpression
+  | TsNonNullAssertionExpression
+  | TsAsExpression
+  | TsSatisfiesExpression
+  | TsTypeAssertionExpression
+type Assertion = {
+  actual: AnyJsAstNode | undefined
+  /** The names between `expect(...)` and the matcher, the last one first. */
+  modifiers: string[]
+  matcher: string
+  expected: readonly AnyJsAstNode[]
+}
 
 export const functionKinds = new Set([
   "JS_FUNCTION_DECLARATION",
@@ -23,8 +47,37 @@ export function ungroup(expression: AnyJsExpression | undefined): AnyJsExpressio
   return current
 }
 
+/** True for parentheses and for type syntax that a run ignores, such as `value!`. */
+export function isWrapper(node: AnyJsAstNode | undefined): node is Wrapper {
+  return (
+    node?.kind === "JS_PARENTHESIZED_EXPRESSION" ||
+    node?.kind === "TS_NON_NULL_ASSERTION_EXPRESSION" ||
+    node?.kind === "TS_AS_EXPRESSION" ||
+    node?.kind === "TS_SATISFIES_EXPRESSION" ||
+    node?.kind === "TS_TYPE_ASSERTION_EXPRESSION"
+  )
+}
+
+export function unwrap(node: AnyJsAstNode | undefined): AnyJsAstNode | undefined {
+  return isWrapper(node) ? unwrap(node.expression) : node
+}
+
+export function isMember(
+  node: AnyJsAstNode | undefined,
+): node is JsStaticMemberExpression | JsComputedMemberExpression {
+  return (
+    node?.kind === "JS_STATIC_MEMBER_EXPRESSION" || node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION"
+  )
+}
+
+/** The value of a number literal in any notation, or NaN for any other node. */
+export function numericValue(node: AnyJsAstNode | undefined): number {
+  if (node?.kind !== "JS_NUMBER_LITERAL_EXPRESSION") return Number.NaN
+  return Number(node.valueToken?.replaceAll("_", ""))
+}
+
 /** The text of `"key"`, `'key'` or an untagged template without substitutions. */
-function staticKey(node: AnyJsExpression | undefined): string | undefined {
+export function staticText(node: AnyJsAstNode | undefined): string | undefined {
   if (node?.kind === "JS_STRING_LITERAL_EXPRESSION") return node.valueToken?.slice(1, -1)
   if (node?.kind !== "JS_TEMPLATE_EXPRESSION" || node.tag !== undefined) return undefined
   const [chunk, ...rest] = node.elements
@@ -35,7 +88,7 @@ function staticKey(node: AnyJsExpression | undefined): string | undefined {
 
 /** The member name of `object.member`, `object["member"]` or ``object[`member`]``. */
 export function propertyName(node: AnyJsAstNode | undefined): string | undefined {
-  if (node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") return staticKey(node.member)
+  if (node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION") return staticText(node.member)
   return memberName(node)
 }
 
@@ -56,6 +109,28 @@ export function memberCall(
   const member = propertyName(node)
   if (object === undefined || member === undefined) return undefined
   return { object, member }
+}
+
+/** The parts of `expect(actual).<modifiers>.<matcher>(expected)`, with any part grouped. */
+export function readAssertion(node: AnyJsAstNode | undefined): Assertion | undefined {
+  const call = unwrap(node)
+  const callee = call?.kind === "JS_CALL_EXPRESSION" ? unwrap(call.callee) : undefined
+  if (call?.kind !== "JS_CALL_EXPRESSION" || !isMember(callee)) return undefined
+  const matcher = propertyName(callee)
+  if (matcher === undefined) return undefined
+  const modifiers: string[] = []
+  let subject = unwrap(callee.object)
+  while (isMember(subject)) {
+    modifiers.push(propertyName(subject) ?? "")
+    subject = unwrap(subject.object)
+  }
+  if (subject?.kind !== "JS_CALL_EXPRESSION") return undefined
+  const name = unwrap(subject.callee)
+  if (name?.kind !== "JS_IDENTIFIER_EXPRESSION" || name.name?.valueToken !== "expect") {
+    return undefined
+  }
+  const actual = subject.arguments?.args[0]
+  return { actual, modifiers, matcher, expected: call.arguments?.args ?? [] }
 }
 
 const testFolders = new Set(["__tests__", "test", "tests", "e2e"])

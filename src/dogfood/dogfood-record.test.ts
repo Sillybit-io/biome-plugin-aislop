@@ -81,6 +81,7 @@ describe("the second record", () => {
   })
 
   test("judges at most its findings, and true plus false equals judged", () => {
+    expect(rows.length).toBe(32)
     for (const [, findings, onAdded, judged, truths, falses, reason] of rows) {
       expect(count(onAdded)).toBeLessThanOrEqual(count(findings))
       expect(count(judged)).toBeLessThanOrEqual(count(findings))
