@@ -42,9 +42,7 @@ jobs:
         id: version
         env:
           BUMP: ${{ inputs.bump }}
-        run: |
-          version=$(bun src/release/version.ts "$BUMP")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+        run: bun src/release/version.ts "$BUMP"
       # The release commit is reachable only from its tag; main is never pushed.
       - name: Commit the version, tag it and push the tag
         env:
@@ -61,4 +59,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: gh release create "v$VERSION" --verify-tag --generate-notes --title "v$VERSION"
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+        run: |
+          args=(--verify-tag --generate-notes --title "v$VERSION")
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            args+=(--notes-start-tag "$PREVIOUS_TAG")
+          fi
+          gh release create "v$VERSION" "${args[@]}"

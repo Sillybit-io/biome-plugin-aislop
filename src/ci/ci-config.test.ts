@@ -2,7 +2,13 @@ import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-type Step = { name?: string; uses?: string; run?: string; with?: Record<string, unknown> }
+type Step = {
+  name?: string
+  uses?: string
+  run?: string
+  with?: Record<string, unknown>
+  env?: Record<string, string>
+}
 type Workflow = {
   on?: unknown
   permissions?: Record<string, string>
@@ -110,6 +116,16 @@ test("the release job runs the full check before it pushes, and pushes only its 
   expect(check).toBeGreaterThan(-1)
   expect(push).toBeGreaterThan(check)
   expect(pushLines).toEqual(['git push origin "refs/tags/v$VERSION"'])
+})
+
+test("release notes use the previous stable tag only when one exists", () => {
+  const create = release.jobs.release?.steps.find(
+    ({ name }) => name === "Create the GitHub release",
+  )
+  expect(create?.env?.PREVIOUS_TAG).toMatch(/^\$\{\{ steps\.version\.outputs\.previous_tag \}\}$/)
+  expect(create?.run).toContain(
+    'if [[ -n "$PREVIOUS_TAG" ]]; then\n  args+=(--notes-start-tag "$PREVIOUS_TAG")\nfi',
+  )
 })
 
 test("Renovate groups every update weekly, waits 3 days and pins action digests", () => {
