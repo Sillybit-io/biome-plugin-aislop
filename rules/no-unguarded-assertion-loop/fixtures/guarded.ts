@@ -521,3 +521,58 @@ test("a list that a logical assignment leaves alone after the check", () => {
   report["items"] ||= []
   for (const row of report.items) expect(row.total).toBe(3)
 })
+
+test("a list that stays after a delete of something else", () => {
+  const current: { items?: Row[]; extra?: Row[] } = { items: load() }
+  const groups = loadGroups()
+  expect(current.items).toHaveLength(2)
+  delete current.extra
+  Reflect.deleteProperty(current, "extra")
+  current.items ??= []
+  for (const row of current.items) expect(row.total).toBe(3)
+  expect(groups[0]).toHaveLength(2)
+  delete groups[1]
+  Reflect.deleteProperty(groups, 1)
+  groups.length ??= 0
+  groups[0] ??= []
+  for (const row of groups[0]) expect(row.total).toBe(3)
+  delete current.items
+  current.items = load()
+  expect(current.items).toHaveLength(2)
+  for (const row of current.items) expect(row.total).toBe(3)
+})
+
+test("a list that Reflect.set leaves alone after the check", () => {
+  const loaded = load()
+  const other = load()
+  expect(loaded).toHaveLength(2)
+  Reflect.set(loaded, "length", 0, {})
+  Reflect.set(loaded, "length", 0, other)
+  Reflect.set({}, "extra", 0, loaded)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Reflect.set(report, "items", [], {})
+  Reflect.set(report.items, "length", 0, report.extra)
+  Reflect.set({}, "extra", [], report)
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("a list that Reflect.set fills", () => {
+  const plain: number[] = []
+  const same: number[] = []
+  const received: number[] = []
+  const passed: number[] = []
+  const kept: (number | undefined)[] = [1]
+  const other: number[] = []
+  Reflect.set(plain, "0", 1)
+  for (const row of plain) expect(row).toBe(1)
+  Reflect.set(same, "0", 1, same)
+  for (const row of same) expect(row).toBe(1)
+  Reflect.set({}, "0", 1, received)
+  for (const row of received) expect(row).toBe(1)
+  Reflect.set(other, "0", 1, passed)
+  for (const row of passed) expect(row).toBe(1)
+  Reflect.set(kept, "0", undefined, other)
+  expect(rows).toEqual([...kept])
+  for (const row of rows) expect(row).toBe(1)
+})

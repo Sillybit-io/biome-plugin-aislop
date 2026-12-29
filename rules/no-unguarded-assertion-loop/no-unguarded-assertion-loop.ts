@@ -71,6 +71,16 @@ const reorderingMethods = new Set(["sort", "reverse", "fill", "copyWithin"])
 const borrowingMethods = new Set(["call", "apply"])
 const keyWriters = new Set(["Object.defineProperty", "Reflect.defineProperty", "Reflect.set"])
 const objectWriters = new Set(["Object.assign", "Object.defineProperties"])
+/** After these, `Reflect.set` can leave a key as it is, without an error. */
+const lockingCalls = new Set([
+  "Object.defineProperties",
+  "Object.defineProperty",
+  "Object.freeze",
+  "Object.preventExtensions",
+  "Object.seal",
+  "Reflect.defineProperty",
+  "Reflect.preventExtensions",
+])
 const lookupMethods = new Set(["at", "find", "findLast", "pop", "shift"])
 const listMethods = new Set([
   "map",
@@ -149,6 +159,8 @@ type Place = {
 }
 /** The uses of a name in one earlier node, or without `node` all its uses in any order. */
 type Step = { node?: AnyJsAstNode; uses: AnyJsAstNode[]; place: Place }
+/** A call that writes keys of an object. It surely writes them only when `isSure` holds. */
+type KeyWrite = { call: JsCallExpression; isSure: boolean }
 /** What an expression reads from an empty collection; `?.` skips the rest of its chain. */
 type EmptyRead = "list" | "missing" | "skipped" | "other"
 
@@ -192,11 +204,11 @@ function callOf(node: AnyJsAstNode): JsCallExpression | undefined {
   return parent?.kind === "JS_CALL_EXPRESSION" ? parent : undefined
 }
 
-/** The call that takes `node` as its first argument. */
-function callOn(node: AnyJsAstNode): JsCallExpression | undefined {
+/** The call that takes `node` as its argument at `index`. */
+function callOn(node: AnyJsAstNode, index = 0): JsCallExpression | undefined {
   const call = node.parent?.parent?.parent
   if (call?.kind !== "JS_CALL_EXPRESSION") return undefined
-  return call.arguments?.args[0]?.text === node.text ? call : undefined
+  return call.arguments?.args[index]?.text === node.text ? call : undefined
 }
 
 /** The method that a call borrows for its first argument, as in `list.splice.call(rows, 0)`. */
@@ -218,6 +230,79 @@ function globalName(call: JsCallExpression, model: SemanticModel): string | unde
 function writerName(call: JsCallExpression, model: SemanticModel): string | undefined {
   const name = globalName(call, model) ?? ""
   return keyWriters.has(name) || objectWriters.has(name) ? name : undefined
+}
+
+/** The path that `expression` reads, with each `const` replaced by the path that it holds. */
+function originOf(
+  expression: AnyJsAstNode | undefined,
+  model: SemanticModel,
+  seen: readonly string[] = [],
+): Collection | undefined {
+  const path = readCollection(expression)
+  if (path === undefined || seen.includes(path.root.text)) return path
+  const initializer = constantInitializer(model.binding(path.root)?.syntax().parent)
+  const held = originOf(initializer, model, [...seen, path.root.text])
+  return held === undefined ? path : { root: held.root, names: [...held.names, ...path.names] }
+}
+
+/** True when `receiver` can be the same object as `target`, under another name or by a choice. */
+function canBeTarget(receiver: AnyJsAstNode, target: AnyJsAstNode, model: SemanticModel): boolean {
+  const origin = originOf(target, model)
+  const path = originOf(receiver, model)
+  if (path !== undefined && origin !== undefined && collectionKey(path) === collectionKey(origin)) {
+    return true
+  }
+  const value = constantValue(receiver, model)
+  if (value === undefined || truthyKinds.has(value.kind)) return false
+  const uses = [...target.descendants(nameUses)].map((use) => use.text)
+  const roots = new Set([...uses, origin?.root.text])
+  // Two different paths are two lists, as everywhere in this rule.
+  if (path !== undefined && readCollection(value) !== undefined) {
+    return origin === undefined && roots.has(path.root.text)
+  }
+  return value.descendants(nameUses).some((use) => roots.has(use.text))
+}
+
+/** True when a call can have locked a key of the object that `expression` names. */
+function isLocked(expression: AnyJsAstNode | undefined, model: SemanticModel): boolean {
+  const node = unwrap(expression)
+  if (node?.kind !== "JS_IDENTIFIER_EXPRESSION" || node.name === undefined) return false
+  const uses = model.binding(node.name)?.allReferences() ?? []
+  return uses.some((use) =>
+    sameObject(use.syntax(), model).some((object) => {
+      const call = callOn(object)
+      return call !== undefined && lockingCalls.has(globalName(call, model) ?? "")
+    }),
+  )
+}
+
+/** True when `target` is a fixed list or object, without a setter that takes the value. */
+function passesValues(target: AnyJsAstNode | undefined, model: SemanticModel): boolean {
+  const value = constantValue(target, model)
+  if (value?.kind === "JS_ARRAY_EXPRESSION") return true
+  if (value?.kind !== "JS_OBJECT_EXPRESSION") return false
+  return value.members.every(
+    ({ kind }) => kind !== "JS_GETTER_OBJECT_MEMBER" && kind !== "JS_SETTER_OBJECT_MEMBER",
+  )
+}
+
+/** The write that a call makes on `node`. `Reflect.set` writes on its fourth argument, if any. */
+function writeOn(node: AnyJsAstNode, model: SemanticModel): KeyWrite | undefined {
+  const call = callOn(node) ?? callOn(node, 3)
+  const writer = call && writerName(call, model)
+  if (call === undefined || writer === undefined) return undefined
+  const isTarget = callOn(node) !== undefined
+  if (writer !== "Reflect.set") return isTarget ? { call, isSure: true } : undefined
+  const args = call.arguments?.args ?? []
+  const [target, , , receiver] = args
+  if (target === undefined) return undefined
+  const isOpen = [target, receiver].every((object) => !isLocked(object, model))
+  if (!isTarget) return { call, isSure: isOpen && passesValues(target, model) }
+  if (args.some(({ kind }) => kind === "JS_SPREAD")) return { call, isSure: false }
+  if (receiver === undefined || unwrap(receiver)?.text === unwrap(target)?.text) {
+    return { call, isSure: isOpen }
+  }
+  return canBeTarget(receiver, target, model) ? { call, isSure: false } : undefined
 }
 
 /** Reads a key as `keyName` does, also one that a `const` holds. */
@@ -254,8 +339,7 @@ function writesKey(
       const key = constantKey(parent.member, model)
       return key === undefined || matters(key)
     }
-    const call = callOn(object)
-    return call !== undefined && writerName(call, model) !== undefined
+    return writeOn(object, model) !== undefined
   })
 }
 
@@ -431,24 +515,30 @@ function changeItems(items: Items, object: AnyJsAstNode, place: Place): Items {
     return call === undefined ? items : reorderItems(items, key, call.arguments?.args ?? [], place)
   }
   const call = callOn(object)
-  if (call === undefined) return items
-  const method = borrowedMethod(call)
-  if (reorderingMethods.has(method ?? "")) {
+  const method = call && borrowedMethod(call)
+  if (call !== undefined && reorderingMethods.has(method ?? "")) {
     return reorderItems(items, method, borrowedArguments(call), place)
   }
-  const [, ...others] = call.arguments?.args ?? []
-  if (globalName(call, model) === "Reflect.deleteProperty") {
-    return changeKey(items, constantKey(others[0], model), () => hole)
+  if (call !== undefined && globalName(call, model) === "Reflect.deleteProperty") {
+    return changeKey(items, constantKey(call.arguments?.args[1], model), () => hole)
   }
-  const writer = writerName(call, model)
-  if (writer === undefined) return items
+  const write = writeOn(object, model)
+  return write === undefined ? items : writeItems(items, write, place)
+}
+
+/** The items after the call of `write` ran on their list. */
+function writeItems(items: Items, { call, isSure }: KeyWrite, place: Place): Items {
+  const { model } = place
+  const writer = writerName(call, model) ?? ""
+  const [, ...others] = call.arguments?.args ?? []
   if (writer === "Object.assign") {
     return others.reduce((now, source) => copyKeys(now, source, place), items)
   }
   if (keyWriters.has(writer)) {
     const isSet = writer === "Reflect.set"
     const item = isSet ? readItem(others[1], place) : definedItem(others[1], place)
-    return changeKey(items, constantKey(others[0], model), () => item)
+    const change = (now: Items) => changeKey(now, constantKey(others[0], model), () => item)
+    return isSure ? change(items) : settleItems(items, [change])
   }
   return loseItems(items, (index) => canWrite(call, String(index), place))
 }
@@ -486,8 +576,8 @@ function isDeferred(use: AnyJsAstNode, node: AnyJsAstNode): boolean {
 function isSureChange(use: AnyJsAstNode, node: AnyJsAstNode, model: SemanticModel): boolean {
   const object = sameObject(use, model).at(-1) ?? use
   const { parent } = object
-  const change = isMember(parent) && isDeleted(parent) ? parent : (callOn(object) ?? object)
-  return isWholeStatement(change, node)
+  if (isMember(parent) && isDeleted(parent)) return isWholeStatement(parent, node)
+  return isWholeStatement(callOn(object) ?? writeOn(object, model)?.call ?? object, node)
 }
 
 function changeSteps(items: Items, steps: readonly Step[]): Items {
@@ -573,6 +663,12 @@ function canWrite(call: JsCallExpression, key: string, place: Place): boolean {
   return others.some((other) => canHold(other, key, place))
 }
 
+/** True when `Reflect.deleteProperty(node, key)` can delete `key` from its first argument. */
+function canDelete(call: JsCallExpression, key: string, model: SemanticModel): boolean {
+  if (globalName(call, model) !== "Reflect.deleteProperty") return false
+  return (constantKey(call.arguments?.args[1], model) ?? key) === key
+}
+
 /** True when a call returns its first argument, as `Object.assign` and a borrowed `sort` do. */
 function returnsArgument(call: JsCallExpression, model: SemanticModel): boolean {
   if (reorderingMethods.has(borrowedMethod(call) ?? "")) return true
@@ -598,16 +694,21 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], place: Place):
     return resizes(parent, names, place)
   }
   const [next, ...rest] = names
-  const written = next ?? "length"
   const isIndex = next !== undefined && indexKey.test(next)
+  // A shorter list loses the items at its last indexes.
+  const written = next === undefined || isIndex ? ["length"] : []
+  if (next !== undefined) written.push(next)
   // A changed list can hold another item at the same index, even when it keeps its size.
   const isChangedBy = (method = "") =>
     (next === undefined && resizingMethods.has(method)) ||
     (isIndex && (resizingMethods.has(method) || reorderingMethods.has(method)))
   if (parent.kind === "JS_CALL_ARGUMENT_LIST") {
+    const write = writeOn(node, model)
+    if (write !== undefined && written.some((key) => canWrite(write.call, key, place))) return true
     const call = callOn(node)
     if (call === undefined) return false
-    if (canWrite(call, written, place)) return true
+    // The length of a list cannot be deleted, but the list itself can.
+    if (next !== undefined && canDelete(call, next, model)) return true
     if (isChangedBy(borrowedMethod(call))) return true
     return returnsArgument(call, model) && resizes(call, names, place)
   }
@@ -615,7 +716,8 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], place: Place):
     parent.kind === "JS_STATIC_MEMBER_ASSIGNMENT" ||
     parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT"
   ) {
-    const isWritten = (constantKey(parent.member, model) ?? written) === written
+    const key = constantKey(parent.member, model)
+    const isWritten = key === undefined || written.includes(key)
     // The owner of a list and the list itself are truthy, but a length can be 0.
     return isWritten && !isSkippedWrite(parent, next !== undefined)
   }
@@ -624,7 +726,7 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], place: Place):
   // A key that only a run can tell may be the next one.
   const canBeNext =
     name === next || (name === undefined && parent.kind === "JS_COMPUTED_MEMBER_EXPRESSION")
-  if (next !== undefined && canBeNext) return resizes(parent, rest, place)
+  if (next !== undefined && canBeNext) return isDeleted(parent) || resizes(parent, rest, place)
   const call = callOf(parent)
   if (call === undefined) return false
   return isChangedBy(name) || (reorderingMethods.has(name ?? "") && resizes(call, names, place))

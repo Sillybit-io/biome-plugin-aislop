@@ -721,3 +721,98 @@ test("a list that a logical assignment can replace after the check", () => {
   report.items &&= []
   for (const row of report.items) expect(row.total).toBe(3)
 })
+
+test("a member or its owner deleted after the check and then filled again", () => {
+  const current: { items?: Row[]; extra?: Row[] } = { items: load() }
+  const groups: Row[][] = loadGroups()
+  const key = strict ? "items" : "extra"
+  expect(current.items).toHaveLength(2)
+  delete current.items
+  current.items ??= []
+  for (const row of current.items) expect(row.total).toBe(3)
+  expect(current.items).toHaveLength(2)
+  Reflect.deleteProperty(current, "items")
+  current.items ||= []
+  for (const row of current.items) expect(row.total).toBe(3)
+  expect(current.items).toHaveLength(2)
+  if (strict) delete (current["items"] as unknown)
+  current.items ??= []
+  for (const row of current.items) expect(row.total).toBe(3)
+  expect(current.items).toHaveLength(2)
+  delete current[key]
+  current.items ??= []
+  for (const row of current.items) expect(row.total).toBe(3)
+  expect(groups[0]).toHaveLength(2)
+  delete groups[0]
+  groups[0] ??= []
+  for (const row of groups[0]) expect(row.total).toBe(3)
+  expect(groups[0]).toHaveLength(2)
+  Reflect.deleteProperty(groups, 0)
+  groups[0] ??= []
+  for (const row of groups[0]) expect(row.total).toBe(3)
+  expect(groups[0]).toHaveLength(2)
+  groups.length = 0
+  groups[0] ??= []
+  for (const row of groups[0]) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  delete nested.groups[0]
+  nested.groups[0] ??= { items: [] }
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+})
+
+test("a list that Reflect.set leaves alone, because another object gets the value", () => {
+  const written: number[] = []
+  const inline: number[] = []
+  const refused: number[] = []
+  const frozen: number[] = []
+  const either: number[] = []
+  const copied: (number | undefined)[] = [undefined]
+  const other: number[] = []
+  Reflect.set(written, "0", 1, other)
+  for (const row of written) expect(row).toBe(1)
+  Reflect.set(inline, 0, 1, {})
+  for (const row of inline) expect(row).toBe(1)
+  Reflect.set({ set 0(_value: number) {} }, "0", 1, refused)
+  for (const row of refused) expect(row).toBe(1)
+  Object.freeze(frozen)
+  Reflect.set([], "0", 1, frozen)
+  for (const row of frozen) expect(row).toBe(1)
+  Reflect.set(either, "0", 1, strict ? either : other)
+  for (const row of either) expect(row).toBe(1)
+  Reflect.set(copied, "0", 1, other)
+  expect(rows).toEqual([...copied])
+  for (const row of rows) expect(row).toBe(1)
+})
+
+test("a list that Reflect.set changes as the object that gets the value", () => {
+  const loaded = load()
+  const alias = loaded
+  const groups = loadGroups()
+  const change: { extra: number; 1?: Row[] } = { extra: 1 }
+  const removed: (number | undefined)[] = [1]
+  expect(loaded).toHaveLength(2)
+  Reflect.set({}, "length", 0, loaded)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect["set"]([], "length", 0, (loaded as Row[]))
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set(loaded, "length", 0, loaded)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set(loaded, "length", 0, alias)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set({}, "length", 0, loaded.reverse())
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Reflect.set({}, "items", [], report)
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(groups[1]).toHaveLength(2)
+  Reflect.set({}, "1", [], change)
+  Object.assign(groups, change)
+  for (const row of groups[1]) expect(row.total).toBe(3)
+  Reflect.set({}, "0", undefined, removed)
+  expect(rows).toEqual([...removed])
+  for (const row of rows) expect(row).toBe(1)
+})
