@@ -1,0 +1,35 @@
+import { expect, test } from "bun:test"
+import { join } from "node:path"
+import { lintFixture } from "../../src/rule-test/lint-fixture.ts"
+
+const rule = join(import.meta.dir, "no-unguarded-assertion-loop.ts")
+
+async function lint(name: string) {
+  const findings = await lintFixture(rule, join(import.meta.dir, "fixtures", name))
+  return findings.toSorted((left, right) => left.line - right.line)
+}
+
+const loopsAt = (lines: number[]) =>
+  lines.map((line) => ({ rule: "noUnguardedAssertionLoop", line }))
+
+test("noUnguardedAssertionLoop reports each loop once in plain and parameterized tests", async () => {
+  const lines = [13, 20, 25, 29, 30, 33, 38, 42, 49, 53, 59]
+  expect(await lint("invalid.ts")).toEqual(loopsAt(lines))
+})
+
+test("noUnguardedAssertionLoop ignores a loop after a check that its collection has items", async () => {
+  expect(await lint("guarded.ts")).toEqual([])
+})
+
+test("noUnguardedAssertionLoop reports a loop whose check proves nothing about its collection", async () => {
+  const lines = [13, 18, 22, 30, 37, 44, 47, 54, 57, 60, 69, 81, 88, 95, 96]
+  expect(await lint("unproven.ts")).toEqual(loopsAt(lines))
+})
+
+test("noUnguardedAssertionLoop ignores fixed lists, unrelated checks and nested callbacks", async () => {
+  expect(await lint("valid.ts")).toEqual([])
+})
+
+test("noUnguardedAssertionLoop still reports a collection that may be empty on purpose", async () => {
+  expect(await lint("known-false-positive.ts")).toEqual(loopsAt([7]))
+})

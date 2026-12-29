@@ -39,6 +39,7 @@
         "noSwallowedRejection": "./rules/no-swallowed-rejection/no-swallowed-rejection.ts",
         "noTautologicalAssertion": "./rules/no-tautological-assertion/no-tautological-assertion.grit",
         "noUncheckedFetchResponse": "./rules/no-unchecked-fetch-response/no-unchecked-fetch-response.ts",
+        "noUnguardedAssertionLoop": "./rules/no-unguarded-assertion-loop/no-unguarded-assertion-loop.ts",
         "noUntrackedTodo": "./rules/no-untracked-todo/no-untracked-todo.ts",
         "noVagueErrorMessage": "./rules/no-vague-error-message/no-vague-error-message.grit",
         "noValueHistoryInComment": "./rules/no-value-history-in-comment/no-value-history-in-comment.ts"
@@ -105,7 +106,8 @@
         "noLengthAboveZeroAssertion",
         "noSwallowedRejection",
         "noCatchReturnsFallback",
-        "noMissingMatchEquality"
+        "noMissingMatchEquality",
+        "noUnguardedAssertionLoop"
       ]
     }
   }

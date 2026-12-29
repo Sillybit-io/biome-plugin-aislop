@@ -1,0 +1,81 @@
+import { expect, test } from "bun:test"
+
+type Row = { id: string; total: number }
+declare const rows: Row[]
+declare const report: { items: Row[]; extra: Row[] }
+declare const ids: Set<string>
+declare function load(): Row[]
+const rowCount = 2
+const rowIds = ["r1", "r2"]
+
+test("an exact count", () => {
+  expect(rows.length).toBe(2)
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("an exact count with a message, through toHaveLength", () => {
+  expect(report.items, "both rows").toHaveLength(rowCount)
+  for (const { total } of report.items) expect(total).toBe(3)
+})
+
+test("an exact size of a set", () => {
+  expect(ids.size).toEqual(2)
+  for (const id of ids) expect(id).toMatch(/^r/)
+})
+
+test("a length bound", () => {
+  expect(rows.length).toBeGreaterThan(0)
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("an inclusive length bound", () => {
+  expect(report.items!.length).toBeGreaterThanOrEqual(1)
+  for (const row of report["items"]) expect(row.total).toBe(3)
+})
+
+test("a filled list of projected items", () => {
+  expect(rows.map((row) => row.id)).toEqual(["r1", "r2"])
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("a filled list saved in a const", () => {
+  expect(rows.map((row) => row.id)).toStrictEqual(rowIds)
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("a member of the projected items", () => {
+  expect(rows.map(({ id }) => id)).toContain("r1")
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("a member of the items", () => {
+  expect(rows).toContainEqual({ id: "r1", total: 3 })
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("a negated empty list", () => {
+  expect(rows).not.toEqual([])
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("one check for two loops, with other statements between", () => {
+  const loaded = load()
+  expect(loaded).toHaveLength(2)
+  loaded.sort((left, right) => left.total - right.total)
+  report.extra = []
+  const other = () => {
+    const loaded: Row[] = []
+    loaded.push({ id: "r3", total: 3 })
+    return loaded
+  }
+  expect(other()).toHaveLength(1)
+  for (const row of loaded) expect(row.total).toBe(3)
+  for (const row of loaded) expect(row.id).toMatch(/^r/)
+})
+
+test("a new check after a change", () => {
+  const loaded = load()
+  loaded.pop()
+  expect(loaded).toHaveLength(1)
+  for (const row of loaded) expect(row.total).toBe(3)
+})
