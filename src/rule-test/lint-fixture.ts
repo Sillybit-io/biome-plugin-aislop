@@ -4,9 +4,11 @@ import { basename, join, resolve } from "node:path"
 
 export type Finding = { rule: string; line: number }
 
+type Position = { line?: number; column?: number }
+
 type RdjsonDiagnostic = {
   code?: { value?: string }
-  location?: { range?: { start?: { line?: number } } }
+  location?: { range?: { start?: Position; end?: Position } }
   message?: string
 }
 
@@ -37,6 +39,24 @@ export async function lintFixture(
   fixture: string,
   name = basename(fixture),
 ): Promise<Finding[]> {
+  return (await runBiome(pluginPath, fixture, name)).map(toFinding)
+}
+
+/** The start and end of each finding, as `line:column-line:column` with the end left out. */
+export async function lintFixtureSpans(pluginPath: string, fixture: string): Promise<string[]> {
+  const diagnostics = await runBiome(pluginPath, fixture, basename(fixture))
+  return diagnostics.map((diagnostic) => {
+    const { line } = toFinding(diagnostic)
+    const { start, end } = diagnostic.location?.range ?? {}
+    return `${line}:${start?.column}-${end?.line}:${end?.column}`
+  })
+}
+
+async function runBiome(
+  pluginPath: string,
+  fixture: string,
+  name: string,
+): Promise<RdjsonDiagnostic[]> {
   const dir = await mkdtemp(join(tmpdir(), "aislop-fixture-"))
   try {
     await copyFile(fixture, join(dir, name))
@@ -58,7 +78,7 @@ export async function lintFixture(
     } catch {
       throw new Error(`Biome gave no rdjson report (exit ${exit}): ${firstStderrLine(stderr)}`)
     }
-    return (report.diagnostics ?? []).map(toFinding)
+    return report.diagnostics ?? []
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

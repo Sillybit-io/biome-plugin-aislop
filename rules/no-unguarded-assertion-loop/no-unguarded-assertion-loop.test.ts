@@ -25,6 +25,7 @@ test("noUnguardedAssertionLoop reports a loop whose check proves nothing about i
   const lines = [
     13, 18, 22, 30, 37, 44, 47, 54, 57, 60, 69, 81, 88, 95, 96, 103, 106, 112, 119, 122, 125, 132,
     135, 138, 144, 146, 149, 152, 155, 163, 170, 175, 178, 181, 184, 191, 201, 208, 211, 214, 217,
+    231, 233, 241, 244, 247, 250, 253, 256, 259, 268, 271, 273,
   ]
   expect(await lint("unproven.ts")).toEqual(loopsAt(lines))
 })

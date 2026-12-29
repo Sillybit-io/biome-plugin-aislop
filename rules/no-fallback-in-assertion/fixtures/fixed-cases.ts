@@ -62,3 +62,13 @@ test("reads a choice with grouped literals", () => {
     expect(render("team")).toContain(paid ? ("Manage" as const) : "Upgrade")
   }
 })
+
+test("reads a comparison with a constant literal", () => {
+  for (const paid of [true, false] as const) {
+    const saved = (false as const) !== paid
+    expect(Number(paid)).toBe(paid === (true as const) ? 1 : 0)
+    expect(Number(paid)).toBe(((true) as const) === (paid) ? 1 : 0)
+    expect(Number(paid)).toBe(paid === <const>true ? <const>1 : 0)
+    expect(Number(paid)).toBe(saved ? 1 : 0)
+  }
+})

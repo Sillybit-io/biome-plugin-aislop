@@ -2,8 +2,10 @@ import {
   type AnyJsAstNode,
   type AnyJsExpression,
   type AnyJsIdentifierReference,
+  type AnyJsObjectMember,
   ast,
   defineRule,
+  type JsCallExpression,
   type JsForOfStatement,
   nodeKinds,
   registerDiagnostic,
@@ -40,6 +42,19 @@ const resizingMethods = new Set([
 ])
 const reorderingMethods = new Set(["sort", "reverse", "fill", "copyWithin"])
 const borrowingMethods = new Set(["call", "apply"])
+const keyWriters = new Set(["Object.defineProperty", "Reflect.defineProperty", "Reflect.set"])
+const lookupMethods = new Set(["at", "find", "findLast", "pop", "shift"])
+const listMethods = new Set([
+  "map",
+  "filter",
+  "slice",
+  "flat",
+  "flatMap",
+  "sort",
+  "reverse",
+  "toSorted",
+  "toReversed",
+])
 const keyEscapes = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|([\s\S]))/g
 const controlEscapes = new Map([
   ["b", "\b"],
@@ -56,6 +71,10 @@ const identifierBindings = nodeKinds("JS_IDENTIFIER_BINDING")
 
 type Collection = { root: AnyJsIdentifierReference; names: string[] }
 type Assertion = NonNullable<ReturnType<typeof readAssertion>>
+/** A direct statement of a test, seen through the statements that can run before it. */
+type Place = { model: SemanticModel; earlier: readonly AnyJsAstNode[] }
+/** What an expression reads from an empty collection; `?.` skips the rest of its chain. */
+type EmptyRead = "list" | "missing" | "skipped" | "other"
 
 /** The value that a key's source text stands for, so that `"\x61"` and `"a"` are one key. */
 function decodeKey(text: string): string {
@@ -96,24 +115,55 @@ function isCalled(node: AnyJsAstNode): boolean {
   return isWrapper(parent) ? isCalled(parent) : parent?.kind === "JS_CALL_EXPRESSION"
 }
 
-/** The method that `node` lends itself to, as `rows` does in `list.splice.call(rows, 0)`. */
-function borrowedMethod(node: AnyJsAstNode): string | undefined {
+/** The call that takes `node` as its first argument. */
+function callOn(node: AnyJsAstNode): JsCallExpression | undefined {
   const call = node.parent?.parent?.parent
   if (call?.kind !== "JS_CALL_EXPRESSION") return undefined
-  const borrow = unwrap(call.callee)
+  return call.arguments?.args[0]?.text === node.text ? call : undefined
+}
+
+/** The method that `node` lends itself to, as `rows` does in `list.splice.call(rows, 0)`. */
+function borrowedMethod(node: AnyJsAstNode): string | undefined {
+  const borrow = unwrap(callOn(node)?.callee)
   if (!isMember(borrow) || !borrowingMethods.has(keyName(borrow.member) ?? "")) return undefined
   const method = unwrap(borrow.object)
-  if (!isMember(method) || call.arguments?.args[0]?.text !== node.text) return undefined
-  return keyName(method.member)
+  return isMember(method) ? keyName(method.member) : undefined
+}
+
+function objectKey(member: AnyJsObjectMember): string | undefined {
+  if (member.kind === "JS_SHORTHAND_PROPERTY_OBJECT_MEMBER") return member.name?.text
+  if (!("name" in member)) return undefined
+  const { name } = member
+  if (name?.kind === "JS_COMPUTED_MEMBER_NAME") return keyName(name.expression)
+  if (name?.kind !== "JS_LITERAL_MEMBER_NAME") return undefined
+  return decodeKey(name.text.replace(/^(["'])(.*)\1$/s, "$2"))
+}
+
+/**
+ * The keys of `node` that a call such as `Object.assign(node, { key })` writes. A key that
+ * only a run can tell is undefined.
+ */
+function writtenKeys(node: AnyJsAstNode, model: SemanticModel): (string | undefined)[] {
+  const call = callOn(node)
+  const callee = readCollection(call?.callee)
+  if (callee === undefined || model.binding(callee.root) !== undefined) return []
+  const writer = [callee.root.text, ...callee.names].join(".")
+  const [, ...others] = call?.arguments?.args ?? []
+  if (keyWriters.has(writer)) return [keyName(others[0])]
+  if (writer !== "Object.assign") return []
+  return others.flatMap((other) => {
+    const source = constantValue(other, model)
+    return source?.kind === "JS_OBJECT_EXPRESSION" ? source.members.map(objectKey) : [undefined]
+  })
 }
 
 /** True when the use of a collection's root at `node` can change the size of `root.<names>`. */
-function resizes(node: AnyJsAstNode | undefined, names: string[]): boolean {
+function resizes(node: AnyJsAstNode | undefined, names: string[], model: SemanticModel): boolean {
   if (node?.kind === "JS_IDENTIFIER_ASSIGNMENT") return true
   const parent = node?.parent
   if (node === undefined || parent === undefined) return false
   if (parent.kind === "JS_IDENTIFIER_EXPRESSION" || isWrapper(parent)) {
-    return resizes(parent, names)
+    return resizes(parent, names, model)
   }
   const [next, ...rest] = names
   const isIndex = next !== undefined && /^\d+$/.test(next)
@@ -121,7 +171,10 @@ function resizes(node: AnyJsAstNode | undefined, names: string[]): boolean {
   const isChangedBy = (method = "") =>
     (next === undefined && resizingMethods.has(method)) ||
     (isIndex && (resizingMethods.has(method) || reorderingMethods.has(method)))
-  if (parent.kind === "JS_CALL_ARGUMENT_LIST") return isChangedBy(borrowedMethod(node))
+  if (parent.kind === "JS_CALL_ARGUMENT_LIST") {
+    const isWritten = writtenKeys(node, model).some((key) => (key ?? next) === (next ?? "length"))
+    return isWritten || isChangedBy(borrowedMethod(node))
+  }
   if (parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") {
     const written = next ?? "length"
     return (keyName(parent.member) ?? written) === written
@@ -134,7 +187,7 @@ function resizes(node: AnyJsAstNode | undefined, names: string[]): boolean {
   // A key that only a run can tell may be the next one.
   const canBeNext =
     name === next || (name === undefined && parent.kind === "JS_COMPUTED_MEMBER_EXPRESSION")
-  if (next !== undefined && canBeNext) return resizes(parent, rest)
+  if (next !== undefined && canBeNext) return resizes(parent, rest, model)
   return isCalled(parent) && isChangedBy(name)
 }
 
@@ -153,8 +206,18 @@ function changesSize(
   return statement
     .descendants(nameUses)
     .some(
-      (use) => use.text === root.text && scopeDepth(use, model) === depth && resizes(use, names),
+      (use) =>
+        use.text === root.text && scopeDepth(use, model) === depth && resizes(use, names, model),
     )
+}
+
+function constantInitializer(declarator: AnyJsAstNode | undefined): AnyJsAstNode | undefined {
+  if (declarator?.kind !== "JS_VARIABLE_DECLARATOR") return undefined
+  const declaration = declarator.parent?.parent
+  if (declaration?.kind !== "JS_VARIABLE_DECLARATION" || declaration.kindToken !== "const") {
+    return undefined
+  }
+  return unwrap(declarator.initializer?.expression)
 }
 
 function constantValue(
@@ -163,31 +226,88 @@ function constantValue(
 ): AnyJsAstNode | undefined {
   const node = unwrap(expression)
   if (node?.kind !== "JS_IDENTIFIER_EXPRESSION" || node.name === undefined) return node
-  const binding = model.binding(node.name)
-  const declarator = binding?.syntax().parent
-  if (declarator?.kind !== "JS_VARIABLE_DECLARATOR") return undefined
-  const declaration = declarator.parent?.parent
-  if (declaration?.kind !== "JS_VARIABLE_DECLARATION" || declaration.kindToken !== "const") {
-    return undefined
+  return constantInitializer(model.binding(node.name)?.syntax().parent)
+}
+
+/** True when the list in the `const` called `name` can have another size at this place. */
+function isResized(name: AnyJsIdentifierReference, { model, earlier }: Place): boolean {
+  const binding = model.binding(name)
+  const statement = binding?.syntax().parent?.parent?.parent?.parent
+  // Nodes have no identity. No other statement list around this place has the same text.
+  if (statement?.parent?.text === earlier[0]?.parent?.text) {
+    return earlier.some((other) => changesSize(other, { root: name, names: [] }, model))
   }
-  if (binding?.allReferences().some((use) => resizes(use.syntax(), []))) return undefined
-  return unwrap(declarator.initializer?.expression)
+  return binding?.allReferences().some((use) => resizes(use.syntax(), [], model)) ?? false
 }
 
 /** The items, without spreads, of an array literal or of an unchanged `const` that holds one. */
-function listedItems(expression: AnyJsAstNode | undefined, model: SemanticModel): AnyJsAstNode[] {
-  const list = constantValue(expression, model)
+function listedItems(expression: AnyJsAstNode | undefined, place: Place): AnyJsAstNode[] {
+  const list = constantValue(expression, place.model)
   if (list?.kind !== "JS_ARRAY_EXPRESSION") return []
+  const holder = unwrap(expression)
+  if (holder?.kind === "JS_IDENTIFIER_EXPRESSION" && holder.name !== undefined) {
+    if (isResized(holder.name, place)) return []
+  }
   return list.elements.filter((item) => item.kind !== "JS_SPREAD")
 }
 
-/** True for an item that `toEqual` reads as no item, so that `[undefined]` equals `[]`. */
-function isUndefined(item: AnyJsAstNode, model: SemanticModel): boolean {
-  return [unwrap(item), constantValue(item, model)].some((value) => {
-    if (value?.kind === "JS_IDENTIFIER_EXPRESSION") return value.name?.valueToken === "undefined"
-    if (value?.kind === "JS_UNARY_EXPRESSION") return value.operatorToken === "void"
-    return value?.kind === "JS_ARRAY_HOLE"
-  })
+/** Reads the `const` called `name` as if `source` were empty. */
+function readEmptyName(
+  name: AnyJsIdentifierReference,
+  source: Collection,
+  model: SemanticModel,
+  seen: readonly string[],
+): EmptyRead {
+  if (name.text === "undefined") return "missing"
+  if (seen.includes(name.text)) return "other"
+  const declared = model.binding(name)?.syntax().parent
+  const names = [...seen, name.text]
+  if (declared?.kind !== "JS_ARRAY_BINDING_PATTERN_ELEMENT") {
+    return readEmpty(constantInitializer(declared), source, model, names)
+  }
+  const list = constantInitializer(declared.parent?.parent?.parent)
+  const isMissing = declared.init === undefined && readEmpty(list, source, model, names) === "list"
+  return isMissing ? "missing" : "other"
+}
+
+/** Reads `expression` as if `source` were empty. */
+function readEmpty(
+  expression: AnyJsAstNode | undefined,
+  source: Collection,
+  model: SemanticModel,
+  seen: readonly string[] = [],
+): EmptyRead {
+  const node = unwrap(expression)
+  const path = readCollection(node)
+  if (path !== undefined && collectionKey(path) === collectionKey(source)) {
+    if (scopeDepth(path.root, model) === scopeDepth(source.root, model)) return "list"
+  }
+  if (node?.kind === "JS_ARRAY_HOLE") return "missing"
+  if (node?.kind === "JS_UNARY_EXPRESSION" && node.operatorToken === "void") return "missing"
+  if (node?.kind === "JS_IDENTIFIER_EXPRESSION" && node.name !== undefined) {
+    return readEmptyName(node.name, source, model, seen)
+  }
+  const isCall = node?.kind === "JS_CALL_EXPRESSION"
+  const member = isCall ? unwrap(node.callee) : node
+  if (!isMember(member)) return "other"
+  const owner = readEmpty(member.object, source, model, seen)
+  const name = keyName(member.member)
+  if (owner === "list" && isCall) {
+    if (lookupMethods.has(name ?? "")) return "missing"
+    return listMethods.has(name ?? "") ? "list" : "other"
+  }
+  if (owner === "list") return /^\d+$/.test(name ?? "0") ? "missing" : "other"
+  const isOptional =
+    member.kind === "JS_STATIC_MEMBER_EXPRESSION"
+      ? member.operatorToken === "?."
+      : member.optionalChainToken !== undefined
+  // Without `?.`, a read from a missing item throws, so the check cannot pass.
+  return owner === "skipped" || (owner === "missing" && isOptional) ? "skipped" : "other"
+}
+
+/** True for an item that `toEqual` reads as no item when `source` is empty, as `[undefined]`. */
+function canBeMissing(item: AnyJsAstNode, source: Collection, model: SemanticModel): boolean {
+  return ["missing", "skipped"].includes(readEmpty(item, source, model))
 }
 
 function isEmptyArray(expression: AnyJsAstNode | undefined): boolean {
@@ -206,7 +326,8 @@ function withoutMap(expression: AnyJsAstNode | undefined): AnyJsAstNode | undefi
   return isMember(callee) && keyName(callee.member) === "map" ? callee.object : undefined
 }
 
-function provesItems(assertion: Assertion, model: SemanticModel): boolean {
+function provesItems(assertion: Assertion, source: Collection, place: Place): boolean {
+  const { model } = place
   const { matcher, modifiers } = assertion
   const [expected] = assertion.expected
   if (modifiers.length > 0) {
@@ -214,9 +335,9 @@ function provesItems(assertion: Assertion, model: SemanticModel): boolean {
   }
   if (matcher === "toHaveLength") return numberValue(expected, model) > 0
   if (membershipMatchers.has(matcher)) return expected !== undefined
-  const items = listedItems(expected, model)
+  const items = listedItems(expected, place)
   if (matcher === "toStrictEqual") return items.length > 0
-  return matcher === "toEqual" && items.some((item) => !isUndefined(item, model))
+  return matcher === "toEqual" && items.some((item) => !canBeMissing(item, source, model))
 }
 
 function provesLength(assertion: Assertion, model: SemanticModel): boolean {
@@ -230,7 +351,7 @@ function provesLength(assertion: Assertion, model: SemanticModel): boolean {
 }
 
 /** The collection that this statement proves to hold an item. */
-function provenCollection(statement: AnyJsAstNode, model: SemanticModel): Collection | undefined {
+function provenCollection(statement: AnyJsAstNode, place: Place): Collection | undefined {
   if (statement.kind !== "JS_EXPRESSION_STATEMENT") return undefined
   const checked = unwrap(statement.expression)
   const assertion = readAssertion(
@@ -241,11 +362,13 @@ function provenCollection(statement: AnyJsAstNode, model: SemanticModel): Collec
   if (
     isMember(actual) &&
     lengthNames.has(keyName(actual.member) ?? "") &&
-    provesLength(assertion, model)
+    provesLength(assertion, place.model)
   ) {
     return readCollection(withoutMap(actual.object))
   }
-  return provesItems(assertion, model) ? readCollection(withoutMap(actual)) : undefined
+  const collection = readCollection(withoutMap(actual))
+  if (collection === undefined) return undefined
+  return provesItems(assertion, collection, place) ? collection : undefined
 }
 
 function checksItems(loop: JsForOfStatement, model: SemanticModel): boolean {
@@ -276,13 +399,17 @@ function checksItems(loop: JsForOfStatement, model: SemanticModel): boolean {
 
 function checkStatements(statements: readonly AnyJsAstNode[], model: SemanticModel): void {
   const proven = new Map<string, Collection>()
-  for (const statement of statements) {
+  for (const [index, statement] of statements.entries()) {
+    // A function declared below can be called above.
+    const earlier = statements.filter(
+      (other, position) => position < index || other.kind === "JS_FUNCTION_DECLARATION",
+    )
     if (statement.kind === "JS_FOR_OF_STATEMENT" && statement.awaitToken === undefined) {
       const collection = readCollection(statement.expression)
       const unguarded = collection !== undefined && !proven.has(collectionKey(collection))
       if (
         unguarded &&
-        listedItems(statement.expression, model).length === 0 &&
+        listedItems(statement.expression, { model, earlier }).length === 0 &&
         checksItems(statement, model)
       ) {
         registerDiagnostic(statement, "information", message)
@@ -291,7 +418,7 @@ function checkStatements(statements: readonly AnyJsAstNode[], model: SemanticMod
     for (const [key, collection] of proven) {
       if (changesSize(statement, collection, model)) proven.delete(key)
     }
-    const collection = provenCollection(statement, model)
+    const collection = provenCollection(statement, { model, earlier })
     if (collection !== undefined && !changesSize(statement, collection, model)) {
       proven.set(collectionKey(collection), collection)
     }

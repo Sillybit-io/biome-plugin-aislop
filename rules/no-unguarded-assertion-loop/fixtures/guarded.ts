@@ -156,3 +156,33 @@ test("a borrowed method that changes another list or nothing", () => {
   loaded.slice.call(loaded, 1)
   for (const row of loaded) expect(row.total).toBe(3)
 })
+
+test("a list compared with its own items in a way that an empty list fails", () => {
+  const [strict, member, mixed, read, other] = [load(), load(), load(), load(), load()]
+  expect(strict).toStrictEqual([strict[0]])
+  for (const row of strict) expect(row.total).toBe(3)
+  expect(member).toContainEqual(member[0])
+  for (const row of member) expect(row.total).toBe(3)
+  expect(mixed).toEqual([mixed[0], { id: "r2", total: 3 }])
+  for (const row of mixed) expect(row.total).toBe(3)
+  expect(read.map((row) => row.id)).toEqual([read[0].id])
+  for (const row of read) expect(row.total).toBe(3)
+  expect(other).toEqual([read[0]])
+  for (const row of other) expect(row.total).toBe(3)
+})
+
+test("another key or another object written through a call after the check", () => {
+  const change = { extra: [] }
+  expect(report.items).toHaveLength(2)
+  Object.assign(report, { extra: [] }, change)
+  Object.assign({}, report, { items: [] })
+  Reflect.set(report, "extra", [])
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("a list of expected ids changed after the check", () => {
+  const ids = ["r1"]
+  expect(rows.map((row) => row.id)).toEqual(ids)
+  ids.pop()
+  for (const row of rows) expect(row.total).toBe(3)
+})

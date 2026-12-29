@@ -78,3 +78,14 @@ test("a list at an index that only a run can tell", () => {
   const index = groups.length - 1
   for (const row of groups[index].items) expect(row.total).toBe(3)
 })
+
+test("a const list emptied in or after the loop", () => {
+  const popped = [1]
+  for (const item of popped) expect(item).toBe(1)
+  popped.pop()
+  const cleared = [1]
+  for (const item of cleared) {
+    expect(item).toBe(1)
+    cleared.length = 0
+  }
+})

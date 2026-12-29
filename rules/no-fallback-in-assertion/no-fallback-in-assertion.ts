@@ -55,8 +55,13 @@ function withoutAsConst(expression: AnyJsAstNode | undefined): AnyJsAstNode | un
   if (expression?.kind === "JS_PARENTHESIZED_EXPRESSION") {
     return withoutAsConst(expression.expression)
   }
-  if (expression?.kind !== "TS_AS_EXPRESSION" || expression.ty?.text !== "const") return expression
-  return withoutAsConst(expression.expression)
+  if (
+    expression?.kind !== "TS_AS_EXPRESSION" &&
+    expression?.kind !== "TS_TYPE_ASSERTION_EXPRESSION"
+  ) {
+    return expression
+  }
+  return expression.ty?.text === "const" ? withoutAsConst(expression.expression) : expression
 }
 
 /** The first `count` items of an inline list, by default all, or undefined with a spread in them. */
@@ -108,8 +113,8 @@ function comparesCaseValue(expression: AnyJsExpression | undefined, model: Seman
   if (comparison?.kind !== "JS_BINARY_EXPRESSION") return false
   if (!comparisons.has(comparison.operatorToken ?? "")) return false
   const { left, right } = comparison
-  if (isLiteral(ungroup(right))) return isCaseValue(left, model)
-  return isLiteral(ungroup(left)) && isCaseValue(right, model)
+  if (isLiteral(withoutAsConst(right))) return isCaseValue(left, model)
+  return isLiteral(withoutAsConst(left)) && isCaseValue(right, model)
 }
 
 function isFixedSelector(test: AnyJsExpression | undefined, model: SemanticModel): boolean {
@@ -131,6 +136,13 @@ function isFixedExpectation(node: AnyJsAstNode, model: SemanticModel): boolean {
   const call = list?.kind === "JS_CALL_ARGUMENT_LIST" ? list.parent?.parent : undefined
   if (call?.kind !== "JS_CALL_EXPRESSION" || !isMatcher(call.callee)) return false
   return isFixedSelector(node.test, model)
+}
+
+/** The list around a fallback that is its only item, so that the span holds a trailing comma. */
+function reportedNode(fallback: AnyJsAstNode): AnyJsAstNode {
+  const list = fallback.parent
+  const isList = list?.kind === "JS_CALL_ARGUMENT_LIST" || list?.kind === "JS_ARRAY_ELEMENT_LIST"
+  return isList && list.children().length === 1 ? list : fallback
 }
 
 /** Lists the assertions in `node`, each with the first fallback in its own arguments. */
@@ -161,7 +173,7 @@ export const noFallbackInAssertion = defineRule({
     let last: AnyJsAstNode | undefined
     for (const { fallback } of readAssertions(call, context.model)) {
       if (fallback === undefined || fallback === last) continue
-      registerDiagnostic(fallback, "warning", message)
+      registerDiagnostic(reportedNode(fallback), "warning", message)
       last = fallback
     }
   },

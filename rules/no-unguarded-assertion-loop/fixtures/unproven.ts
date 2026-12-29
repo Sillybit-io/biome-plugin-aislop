@@ -216,3 +216,62 @@ test("a list changed through a borrowed method", () => {
   nested.groups.reverse.call(nested.groups)
   for (const row of nested.groups[0].items) expect(row.total).toBe(3)
 })
+
+test("a list compared with its own items, which an empty list lacks", () => {
+  const [first, second] = rows
+  const last = rows[rows.length - 1]
+  const want = [rows.at(0)]
+  expect(rows).toEqual([rows[0]])
+  expect(rows).toEqual([rows["0"]!, rows.find((row) => row.total === 3) as Row])
+  expect(rows).toEqual([first, second])
+  expect(rows).toEqual([last])
+  expect(rows).toEqual(want)
+  expect(rows.map((row) => row.id)).toEqual([rows[0]?.id.trim()])
+  expect(rows.map((row) => row.id)).toEqual([rows.map((row) => row.id)[0]])
+  for (const row of rows) expect(row.total).toBe(3)
+  expect(report.items.map((row) => row)).toEqual([report.items.at(0)])
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("a member replaced through a call after the check", () => {
+  const items: Row[] = []
+  const change = { extra: [], ...report }
+  expect(report.items).toHaveLength(2)
+  Object.assign(report, { items: [] })
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2);
+  (Object["assign"])((report as object), { extra: [] }, { items })
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Object.assign(report, change)
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Object.assign(report.items, { length: 0 })
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  Object.assign(nested.groups[0], { "items": [] })
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Reflect.set(report, "items", [])
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Object.defineProperty(report, "items", { value: [] })
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("a const list changed before the loop", () => {
+  const list = [{ id: "r1", total: 3 }]
+  const ids = ["r1"]
+  const drained = [{ id: "r1", total: 3 }]
+  for (const row of list) expect(row.total).toBe(3)
+  list.pop()
+  for (const row of list) expect(row.total).toBe(3)
+  ids.pop()
+  expect(rows.map((row) => row.id)).toEqual(ids)
+  for (const row of rows) expect(row.total).toBe(3)
+  drain()
+  for (const row of drained) expect(row.total).toBe(3)
+  function drain() {
+    drained.pop()
+  }
+})

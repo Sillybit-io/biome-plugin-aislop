@@ -99,3 +99,14 @@ test("needs two literals and a fixed selector, grouped or not", () => {
     expect(result.seats).toBe(paid ? 1 : (result.seats ?? 0))
   }
 })
+
+test("needs a case value beside a constant literal", () => {
+  for (const paid of [true, false] as const) {
+    const saved = result.free === (true as const)
+    expect(result.seats).toBe(result.free === (true as const) ? 1 : 0)
+    expect(result.seats).toBe((true as const) === result.free ? 1 : 0)
+    expect(result.seats).toBe(paid === (flag as boolean) ? 1 : 0)
+    expect(result.seats).toBe(saved ? 1 : 0)
+    expect(paid === (true as const) ? 1 : 0).toBe(result.seats)
+  }
+})
