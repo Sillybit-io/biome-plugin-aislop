@@ -43,3 +43,14 @@ test("reads each plan of a flat list", () => {
   }
   for (const paid of [true, false]) expect(render("team")).toContain(paid ? "a" : "e")
 })
+
+declare function loadExtras(): string[]
+
+for (const [paid, ...extras] of [
+  [true, ...loadExtras()],
+  [false, ...loadExtras()],
+] as const) {
+  test(`titles a plan with ${extras.length} extras`, () => {
+    expect(render("team")).toBe(paid ? "Paid" : "Free")
+  })
+}

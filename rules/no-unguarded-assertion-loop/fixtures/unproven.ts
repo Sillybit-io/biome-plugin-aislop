@@ -124,3 +124,41 @@ test("a member or a size written with a bracket key", () => {
   report.items["length"] = 0
   for (const row of report.items) expect(row.total).toBe(3)
 })
+
+test("a member or a size written with an escaped key", () => {
+  const loaded = load()
+  expect(report.items).toHaveLength(2)
+  report["\u0069tems"] = []
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  loaded["l\x65ngth"] = 0
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  loaded["\u{70}op"]()
+  for (const row of loaded) expect(row.total).toBe(3)
+})
+
+declare const nested: { groups: { items: Row[] }[] }
+
+test("a list at a fixed index, without a check or with a stale one", () => {
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+  expect(nested.groups[1].items).toHaveLength(2)
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  nested.groups[0x0].items = []
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  nested.groups.shift()
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+  expect(nested.groups[0].items).toHaveLength(2)
+  nested.groups.reverse()
+  for (const row of nested.groups[0].items) expect(row.total).toBe(3)
+})
+
+test("an awaited or a grouped check that an empty list passes", async () => {
+  await expect(rows).toHaveLength(0)
+  await expect(rows).resolves.toHaveLength(2)
+  expect((rows.map)((row) => row.id)).toEqual([])
+  expect((rows.filter)((row) => row.total === 3)).toEqual(["r1"])
+  for (const row of rows) expect(row.total).toBe(3)
+})

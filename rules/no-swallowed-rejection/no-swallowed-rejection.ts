@@ -106,14 +106,17 @@ function returnsPromise(list: AnyJsAstNode, promise: string): boolean {
   return identifierName(ungroup(last.argument)) === promise && returnCount(list) === 1
 }
 
-/** True for `await expect(<promise>).rejects.<matcher>(...)`. */
+/** True for `await expect(<promise>).rejects.<matcher>(...)` and `.rejects.not.<matcher>(...)`. */
 function assertsRejection(statement: AnyJsAstNode | undefined, promise: string): boolean {
   if (statement?.kind !== "JS_EXPRESSION_STATEMENT") return false
   const wait = ungroup(statement.expression)
   const assertion = wait?.kind === "JS_AWAIT_EXPRESSION" ? ungroup(wait.argument) : undefined
   if (assertion?.kind !== "JS_CALL_EXPRESSION") return false
   const matcher = assertion.callee
-  const rejects = matcher?.kind === "JS_STATIC_MEMBER_EXPRESSION" ? matcher.object : undefined
+  let rejects = matcher?.kind === "JS_STATIC_MEMBER_EXPRESSION" ? matcher.object : undefined
+  if (rejects?.kind === "JS_STATIC_MEMBER_EXPRESSION" && memberName(rejects) === "not") {
+    rejects = rejects.object
+  }
   if (rejects?.kind !== "JS_STATIC_MEMBER_EXPRESSION" || memberName(rejects) !== "rejects") {
     return false
   }

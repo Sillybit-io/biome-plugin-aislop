@@ -48,3 +48,9 @@ test("the subject may be grouped", async () => {
   await original.catch(() => undefined)
   await expect((original)).rejects.toThrow("no name")
 })
+
+test("the rejection is not the given one", async () => {
+  const original = loadName()
+  await original.catch(() => undefined)
+  await expect(original).rejects.not.toThrow("permission denied")
+})

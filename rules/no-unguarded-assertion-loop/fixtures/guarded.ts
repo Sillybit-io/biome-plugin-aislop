@@ -95,3 +95,27 @@ test("another key written after the check", () => {
   report.items[0] = { id: "r3", total: 3 }
   for (const row of report.items) expect(row.total).toBe(3)
 })
+
+declare const nested: { groups: { items: Row[] }[] }
+
+test("another key written with an escape after the check", () => {
+  expect(report.items).toHaveLength(2)
+  report["e\x78tra"] = []
+  for (const row of report["\u{69}tems"]) expect(row.total).toBe(3)
+})
+
+test("a list at a fixed index", () => {
+  expect(nested.groups[0].items).toHaveLength(2)
+  nested.groups[1] = { items: [] }
+  for (const row of nested.groups["0"].items) expect(row.total).toBe(3)
+})
+
+test("an awaited count", async () => {
+  await expect(rows).toHaveLength(2)
+  for (const row of rows) expect(row.total).toBe(3)
+})
+
+test("a filled list projected through a grouped map", () => {
+  expect((rows.map)((row) => row.id)).toEqual(["r1", "r2"])
+  for (const row of rows) expect(row.total).toBe(3)
+})

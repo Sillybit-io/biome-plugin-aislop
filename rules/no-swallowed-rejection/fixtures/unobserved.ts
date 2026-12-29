@@ -168,3 +168,9 @@ export async function waitsAndReturnsEarly() {
   if (ready) return "early"
   return original
 }
+
+test("the promise resolves to another value", async () => {
+  const original = loadName()
+  await original.catch(() => undefined)
+  await expect(original).resolves.not.toBe("name")
+})

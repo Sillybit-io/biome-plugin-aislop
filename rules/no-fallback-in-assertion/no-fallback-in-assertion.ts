@@ -59,10 +59,14 @@ function withoutAsConst(expression: AnyJsAstNode | undefined): AnyJsAstNode | un
   return withoutAsConst(expression.expression)
 }
 
-function fixedItems(expression: AnyJsAstNode | undefined): AnyJsAstNode[] | undefined {
+/** The first `count` items of an inline list, by default all, or undefined with a spread in them. */
+function fixedItems(
+  expression: AnyJsAstNode | undefined,
+  count?: number,
+): AnyJsAstNode[] | undefined {
   const list = withoutAsConst(expression)
   if (list?.kind !== "JS_ARRAY_EXPRESSION") return undefined
-  const items = [...list.elements]
+  const items = [...list.elements].slice(0, count)
   return items.some((item) => item.kind === "JS_SPREAD") ? undefined : items
 }
 
@@ -96,7 +100,7 @@ function isCaseValue(expression: AnyJsExpression | undefined, model: SemanticMod
       item.pattern?.kind === "JS_IDENTIFIER_BINDING" &&
       item.pattern.nameToken === name?.nameToken,
   )
-  return rows.every((row) => isLiteral(withoutAsConst(fixedItems(row)?.[slot])))
+  return rows.every((row) => isLiteral(withoutAsConst(fixedItems(row, slot + 1)?.[slot])))
 }
 
 function comparesCaseValue(expression: AnyJsExpression | undefined, model: SemanticModel): boolean {

@@ -79,3 +79,14 @@ test("needs an inline constant list", () => {
   }
   expect(result.label).toBe(flag ? "Upgrade" : "Manage")
 })
+
+declare const flags: boolean[]
+
+test("needs a selected slot that no spread can move or fill", () => {
+  for (const [plan, free] of [["free", ...flags], ["team", false]] as const) {
+    expect(run(plan).label).toBe(free ? "Upgrade" : "Manage")
+  }
+  for (const [free, plan] of [...flags.map((item) => [item, "free"]), [false, "team"]] as const) {
+    expect(result.label, String(plan)).toBe(free ? "Upgrade" : "Manage")
+  }
+})

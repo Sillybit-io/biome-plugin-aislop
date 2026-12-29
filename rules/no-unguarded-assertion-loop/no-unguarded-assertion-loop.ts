@@ -16,7 +16,7 @@ import {
   type TsSatisfiesExpression,
 } from "@biomejs/runtime/plugin"
 import { functionScopeKinds } from "../shared/catch.ts"
-import { memberCall, memberName, propertyName, staticText } from "../shared/syntax.ts"
+import { memberCall, memberName, staticText } from "../shared/syntax.ts"
 
 const message =
   "aislop/noUnguardedAssertionLoop: when this collection is empty, the loop skips its checks and the test still passes. Assert the exact number of items before the loop."
@@ -35,6 +35,18 @@ const resizingMethods = new Set([
   "set",
   "delete",
   "clear",
+])
+const reorderingMethods = new Set(["sort", "reverse", "fill", "copyWithin"])
+const keyEscapes = /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]+)\}|([\s\S]))/g
+const controlEscapes = new Map([
+  ["b", "\b"],
+  ["f", "\f"],
+  ["n", "\n"],
+  ["r", "\r"],
+  ["t", "\t"],
+  ["v", "\v"],
+  ["0", "\0"],
+  ["\n", ""],
 ])
 const nameUses = nodeKinds("JS_REFERENCE_IDENTIFIER", "JS_IDENTIFIER_ASSIGNMENT")
 const identifierBindings = nodeKinds("JS_IDENTIFIER_BINDING")
@@ -73,6 +85,24 @@ function isMember(
   )
 }
 
+/** The value that a key's source text stands for, so that `"\x61"` and `"a"` are one key. */
+function decodeKey(text: string): string {
+  return text.replace(keyEscapes, (_escape, byte, unit, point, other) => {
+    const code = byte ?? unit ?? point
+    if (code === undefined) return controlEscapes.get(other) ?? other
+    return String.fromCodePoint(Number.parseInt(code, 16))
+  })
+}
+
+/** The key in `object.key` or `object[key]`, or undefined when only a run can tell it. */
+function keyName(key: AnyJsAstNode | undefined): string | undefined {
+  if (key?.kind === "JS_NUMBER_LITERAL_EXPRESSION") {
+    return String(Number(key.valueToken?.replaceAll("_", "")))
+  }
+  const text = key?.kind === "JS_NAME" ? key.valueToken : staticText(key)
+  return text === undefined ? undefined : decodeKey(text)
+}
+
 function readCollection(expression: AnyJsAstNode | undefined): Collection | undefined {
   const node = unwrap(expression)
   if (node?.kind === "JS_IDENTIFIER_EXPRESSION") {
@@ -80,7 +110,7 @@ function readCollection(expression: AnyJsAstNode | undefined): Collection | unde
   }
   if (!isMember(node)) return undefined
   const owner = readCollection(node.object)
-  const name = propertyName(node)
+  const name = keyName(node.member)
   if (owner === undefined || name === undefined) return undefined
   return { root: owner.root, names: [...owner.names, name] }
 }
@@ -114,12 +144,6 @@ function isCalled(node: AnyJsAstNode): boolean {
   return isWrapper(parent) ? isCalled(parent) : parent?.kind === "JS_CALL_EXPRESSION"
 }
 
-/** The key in `[key] = value`, or undefined when only a run can tell it. */
-function writtenKey(member: AnyJsAstNode | undefined): string | undefined {
-  if (member?.kind !== "JS_NUMBER_LITERAL_EXPRESSION") return staticText(member)
-  return String(Number(member.valueToken?.replaceAll("_", "")))
-}
-
 /** True when the use of a collection's root at `node` can change the size of `root.<names>`. */
 function resizes(node: AnyJsAstNode | undefined, names: string[]): boolean {
   if (node?.kind === "JS_IDENTIFIER_ASSIGNMENT") return true
@@ -131,15 +155,18 @@ function resizes(node: AnyJsAstNode | undefined, names: string[]): boolean {
   const [next, ...rest] = names
   if (parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") {
     const written = next ?? "length"
-    return (writtenKey(parent.member) ?? written) === written
+    return (keyName(parent.member) ?? written) === written
   }
   if (parent.kind === "JS_STATIC_MEMBER_ASSIGNMENT") {
-    return parent.member?.text === (next ?? "length")
+    return keyName(parent.member) === (next ?? "length")
   }
-  const name = propertyName(parent)
+  const name = isMember(parent) ? keyName(parent.member) : undefined
   if (name === undefined) return false
-  if (next !== undefined) return name === next && resizes(parent, rest)
-  return resizingMethods.has(name) && isCalled(parent)
+  if (name === next) return resizes(parent, rest)
+  // A changed list can hold another item at the same index, even when it keeps its size.
+  const isIndex = next !== undefined && /^\d+$/.test(next)
+  if ((next !== undefined && !isIndex) || !isCalled(parent)) return false
+  return resizingMethods.has(name) || (isIndex && reorderingMethods.has(name))
 }
 
 // The scopes visible from one place form a single chain, so a name and a scope depth
@@ -198,8 +225,9 @@ function numberValue(expression: AnyJsAstNode | undefined, model: SemanticModel)
 
 function withoutMap(expression: AnyJsAstNode | undefined): AnyJsAstNode | undefined {
   const node = unwrap(expression)
-  if (node?.kind !== "JS_CALL_EXPRESSION" || propertyName(node.callee) !== "map") return node
-  return isMember(node.callee) ? node.callee.object : undefined
+  if (node?.kind !== "JS_CALL_EXPRESSION") return node
+  const callee = unwrap(node.callee)
+  return isMember(callee) && keyName(callee.member) === "map" ? callee.object : undefined
 }
 
 function provesItems(assertion: Assertion, model: SemanticModel): boolean {
@@ -226,12 +254,15 @@ function provesLength(assertion: Assertion, model: SemanticModel): boolean {
 /** The collection that this statement proves to hold an item. */
 function provenCollection(statement: AnyJsAstNode, model: SemanticModel): Collection | undefined {
   if (statement.kind !== "JS_EXPRESSION_STATEMENT") return undefined
-  const assertion = readAssertion(unwrap(statement.expression))
+  const checked = unwrap(statement.expression)
+  const assertion = readAssertion(
+    checked?.kind === "JS_AWAIT_EXPRESSION" ? unwrap(checked.argument) : checked,
+  )
   if (assertion === undefined) return undefined
   const actual = unwrap(assertion.actual)
   if (
     isMember(actual) &&
-    lengthNames.has(propertyName(actual) ?? "") &&
+    lengthNames.has(keyName(actual.member) ?? "") &&
     provesLength(assertion, model)
   ) {
     return readCollection(withoutMap(actual.object))

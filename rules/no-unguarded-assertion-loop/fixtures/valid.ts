@@ -71,3 +71,10 @@ describe("tests made from a list", () => {
 export function checkRows(list: Row[]): void {
   for (const row of list) expect(row.total).toBe(3)
 }
+
+declare const groups: { items: Row[] }[]
+
+test("a list at an index that only a run can tell", () => {
+  const index = groups.length - 1
+  for (const row of groups[index].items) expect(row.total).toBe(3)
+})
