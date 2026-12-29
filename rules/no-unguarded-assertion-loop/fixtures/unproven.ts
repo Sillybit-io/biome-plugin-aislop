@@ -275,3 +275,108 @@ test("a const list changed before the loop", () => {
     drained.pop()
   }
 })
+
+test("a size that a call can write after the check", () => {
+  const loaded = load()
+  const key = "length"
+  const either = strict ? "length" : "extra"
+  const change = { ...{ length: 0 } }
+  const late: { extra: number; length?: number } = { extra: 1 }
+  late.length = 0
+  expect(loaded).toHaveLength(2)
+  Object.assign(loaded, { ...{ length: 0 } })
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.assign(loaded, { ...change })
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.assign(loaded, late)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.assign(loaded, { [key]: 0 })
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.assign(loaded, ...[{ length: 0 }])
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.assign(loaded, strict && { length: 0 })
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set(loaded, key, 0)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set(loaded, either, 0)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.defineProperty(loaded, key, { value: 0 })
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.defineProperties(loaded, { length: { value: 0 } })
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.defineProperties(loaded, { [either]: { value: 0 } })
+  for (const row of loaded) expect(row.total).toBe(3)
+})
+
+test("a member that a call can replace after the check", () => {
+  const key = "items"
+  expect(report.items).toHaveLength(2)
+  Object.defineProperties(report, { items: { value: [] } })
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Reflect.set(report, key, [])
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Object.assign(report, { ...{ [key]: [] } })
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("a list changed through a method that returns it", () => {
+  const loaded = load()
+  const method = "splice"
+  expect(loaded).toHaveLength(2)
+  loaded.sort().pop()
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  loaded.reverse().splice(0)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  loaded.reverse().length = 0
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  loaded.fill(loaded[0]).copyWithin(0, 1)["sort"]()!.shift()
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2);
+  (loaded.sort)()?.pop()
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  loaded.sort()[method](0)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.assign(loaded.sort(), { length: 0 })
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.assign(loaded, { extra: 1 }).pop()
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Array.prototype.sort.call(loaded).pop()
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Array.prototype.pop.call(loaded.reverse())
+  for (const row of loaded) expect(row.total).toBe(3)
+})
+
+test("a member changed through a call that returns its owner", () => {
+  expect(report.items).toHaveLength(2)
+  Object.assign(report, { extra: [] }).items = []
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  report.items.sort().pop()
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("a const list changed through a method that returns it", () => {
+  const list = [{ id: "r1", total: 3 }]
+  list.sort().pop()
+  for (const row of list) expect(row.total).toBe(3)
+})

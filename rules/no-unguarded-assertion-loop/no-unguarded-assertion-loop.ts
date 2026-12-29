@@ -40,9 +40,11 @@ const resizingMethods = new Set([
   "delete",
   "clear",
 ])
+/** These change the list in place and return it. */
 const reorderingMethods = new Set(["sort", "reverse", "fill", "copyWithin"])
 const borrowingMethods = new Set(["call", "apply"])
 const keyWriters = new Set(["Object.defineProperty", "Reflect.defineProperty", "Reflect.set"])
+const objectWriters = new Set(["Object.assign", "Object.defineProperties"])
 const lookupMethods = new Set(["at", "find", "findLast", "pop", "shift"])
 const listMethods = new Set([
   "map",
@@ -109,10 +111,11 @@ function collectionKey({ root, names }: Collection): string {
   return JSON.stringify([root.text, ...names])
 }
 
-/** True when `node` is called, directly or through wrappers as in `(rows.pop)()`. */
-function isCalled(node: AnyJsAstNode): boolean {
+/** The call of `node`, directly or through wrappers as in `(rows.pop)()`. */
+function callOf(node: AnyJsAstNode): JsCallExpression | undefined {
   const { parent } = node
-  return isWrapper(parent) ? isCalled(parent) : parent?.kind === "JS_CALL_EXPRESSION"
+  if (isWrapper(parent)) return callOf(parent)
+  return parent?.kind === "JS_CALL_EXPRESSION" ? parent : undefined
 }
 
 /** The call that takes `node` as its first argument. */
@@ -122,39 +125,85 @@ function callOn(node: AnyJsAstNode): JsCallExpression | undefined {
   return call.arguments?.args[0]?.text === node.text ? call : undefined
 }
 
-/** The method that `node` lends itself to, as `rows` does in `list.splice.call(rows, 0)`. */
-function borrowedMethod(node: AnyJsAstNode): string | undefined {
-  const borrow = unwrap(callOn(node)?.callee)
+/** The method that a call borrows for its first argument, as in `list.splice.call(rows, 0)`. */
+function borrowedMethod(call: JsCallExpression): string | undefined {
+  const borrow = unwrap(call.callee)
   if (!isMember(borrow) || !borrowingMethods.has(keyName(borrow.member) ?? "")) return undefined
   const method = unwrap(borrow.object)
   return isMember(method) ? keyName(method.member) : undefined
 }
 
-function objectKey(member: AnyJsObjectMember): string | undefined {
+/** The global function that writes keys of its first argument, such as `Object.assign`. */
+function writerName(call: JsCallExpression, model: SemanticModel): string | undefined {
+  const callee = readCollection(call.callee)
+  if (callee === undefined || model.binding(callee.root) !== undefined) return undefined
+  const name = [callee.root.text, ...callee.names].join(".")
+  return keyWriters.has(name) || objectWriters.has(name) ? name : undefined
+}
+
+/** Reads a key as `keyName` does, also one that a `const` holds. */
+function constantKey(member: AnyJsAstNode | undefined, model: SemanticModel): string | undefined {
+  return keyName(constantValue(member, model))
+}
+
+/** True when the use of an object at `node` writes one of its keys. */
+function writesKey(node: AnyJsAstNode, model: SemanticModel): boolean {
+  const { parent } = node
+  if (parent?.kind === "JS_IDENTIFIER_EXPRESSION" || isWrapper(parent)) {
+    return writesKey(parent, model)
+  }
+  if (parent?.kind === "JS_STATIC_MEMBER_ASSIGNMENT") return true
+  if (parent?.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") return true
+  const call = callOn(node)
+  return call !== undefined && writerName(call, model) !== undefined
+}
+
+/** The keys that `expression` holds. A key that only a run can tell is undefined. */
+function heldKeys(
+  expression: AnyJsAstNode | undefined,
+  model: SemanticModel,
+  seen: readonly string[] = [],
+): (string | undefined)[] {
+  const holder = unwrap(expression)
+  const names = [...seen]
+  if (holder?.kind === "JS_IDENTIFIER_EXPRESSION" && holder.name !== undefined) {
+    const uses = model.binding(holder.name)?.allReferences() ?? []
+    const isWritten = uses.some((use) => writesKey(use.syntax(), model))
+    if (isWritten || seen.includes(holder.name.text)) return [undefined]
+    names.push(holder.name.text)
+  }
+  const source = constantValue(holder, model)
+  if (source?.kind === "JS_ARRAY_EXPRESSION") return source.elements.map((_item, at) => String(at))
+  if (source?.kind !== "JS_OBJECT_EXPRESSION") return [undefined]
+  return source.members.flatMap((member) =>
+    member.kind === "JS_SPREAD"
+      ? heldKeys(member.argument, model, names)
+      : [objectKey(member, model)],
+  )
+}
+
+function objectKey(member: AnyJsObjectMember, model: SemanticModel): string | undefined {
   if (member.kind === "JS_SHORTHAND_PROPERTY_OBJECT_MEMBER") return member.name?.text
   if (!("name" in member)) return undefined
   const { name } = member
-  if (name?.kind === "JS_COMPUTED_MEMBER_NAME") return keyName(name.expression)
+  if (name?.kind === "JS_COMPUTED_MEMBER_NAME") return constantKey(name.expression, model)
   if (name?.kind !== "JS_LITERAL_MEMBER_NAME") return undefined
   return decodeKey(name.text.replace(/^(["'])(.*)\1$/s, "$2"))
 }
 
-/**
- * The keys of `node` that a call such as `Object.assign(node, { key })` writes. A key that
- * only a run can tell is undefined.
- */
-function writtenKeys(node: AnyJsAstNode, model: SemanticModel): (string | undefined)[] {
-  const call = callOn(node)
-  const callee = readCollection(call?.callee)
-  if (callee === undefined || model.binding(callee.root) !== undefined) return []
-  const writer = [callee.root.text, ...callee.names].join(".")
-  const [, ...others] = call?.arguments?.args ?? []
-  if (keyWriters.has(writer)) return [keyName(others[0])]
-  if (writer !== "Object.assign") return []
-  return others.flatMap((other) => {
-    const source = constantValue(other, model)
-    return source?.kind === "JS_OBJECT_EXPRESSION" ? source.members.map(objectKey) : [undefined]
-  })
+/** The keys that a call such as `Object.assign(node, { key })` writes on its first argument. */
+function writtenKeys(call: JsCallExpression, model: SemanticModel): (string | undefined)[] {
+  const writer = writerName(call, model)
+  if (writer === undefined) return []
+  const [, ...others] = call.arguments?.args ?? []
+  if (keyWriters.has(writer)) return [constantKey(others[0], model)]
+  return others.flatMap((other) => heldKeys(other, model))
+}
+
+/** True when a call returns its first argument, as `Object.assign` and a borrowed `sort` do. */
+function returnsArgument(call: JsCallExpression, model: SemanticModel): boolean {
+  if (reorderingMethods.has(borrowedMethod(call) ?? "")) return true
+  return writerName(call, model)?.startsWith("Object.") ?? false
 }
 
 /** True when the use of a collection's root at `node` can change the size of `root.<names>`. */
@@ -166,29 +215,32 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], model: Semanti
     return resizes(parent, names, model)
   }
   const [next, ...rest] = names
+  const written = next ?? "length"
   const isIndex = next !== undefined && /^\d+$/.test(next)
   // A changed list can hold another item at the same index, even when it keeps its size.
   const isChangedBy = (method = "") =>
     (next === undefined && resizingMethods.has(method)) ||
     (isIndex && (resizingMethods.has(method) || reorderingMethods.has(method)))
   if (parent.kind === "JS_CALL_ARGUMENT_LIST") {
-    const isWritten = writtenKeys(node, model).some((key) => (key ?? next) === (next ?? "length"))
-    return isWritten || isChangedBy(borrowedMethod(node))
+    const call = callOn(node)
+    if (call === undefined) return false
+    if (writtenKeys(call, model).some((key) => (key ?? written) === written)) return true
+    if (isChangedBy(borrowedMethod(call))) return true
+    return returnsArgument(call, model) && resizes(call, names, model)
   }
   if (parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") {
-    const written = next ?? "length"
-    return (keyName(parent.member) ?? written) === written
+    return (constantKey(parent.member, model) ?? written) === written
   }
-  if (parent.kind === "JS_STATIC_MEMBER_ASSIGNMENT") {
-    return keyName(parent.member) === (next ?? "length")
-  }
+  if (parent.kind === "JS_STATIC_MEMBER_ASSIGNMENT") return keyName(parent.member) === written
   if (!isMember(parent)) return false
-  const name = keyName(parent.member)
+  const name = constantKey(parent.member, model)
   // A key that only a run can tell may be the next one.
   const canBeNext =
     name === next || (name === undefined && parent.kind === "JS_COMPUTED_MEMBER_EXPRESSION")
   if (next !== undefined && canBeNext) return resizes(parent, rest, model)
-  return isCalled(parent) && isChangedBy(name)
+  const call = callOf(parent)
+  if (call === undefined) return false
+  return isChangedBy(name) || (reorderingMethods.has(name ?? "") && resizes(call, names, model))
 }
 
 // The scopes visible from one place form a single chain, so a name and a scope depth
