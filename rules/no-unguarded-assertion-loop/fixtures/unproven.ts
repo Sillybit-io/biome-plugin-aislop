@@ -816,3 +816,92 @@ test("a list that Reflect.set changes as the object that gets the value", () => 
   expect(rows).toEqual([...removed])
   for (const row of rows) expect(row).toBe(1)
 })
+
+declare function loadChange(): [PropertyKey, unknown]
+
+test("a list changed after the check by a call with spread arguments", () => {
+  const loaded = load()
+  const groups = loadGroups()
+  const change = ["length", 0] as const
+  expect(loaded).toHaveLength(2)
+  Reflect.set({}, ...(["length", 0] as const), loaded)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set({}, "length", ...[0, loaded])
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set(...([loaded, ...["length", 0]] as const))
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set({}, ...change, loaded)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Reflect.set({}, ...loadChange(), loaded)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Array.prototype.splice.call(...([loaded, 0] as const))
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(loaded).toHaveLength(2)
+  Object.assign(...([loaded, { length: 0 }] as const))
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  Reflect.set({}, ...(["items", []] as const), report)
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(groups[0]).toHaveLength(2)
+  Reflect.deleteProperty(...([groups, 0] as const))
+  groups[0] ??= []
+  for (const row of groups[0]) expect(row.total).toBe(3)
+})
+
+test("a list that a spread call leaves alone, because another object gets the value", () => {
+  const written: number[] = []
+  const other: number[] = []
+  const hidden: number[] = []
+  Reflect.set(written, ...(["0", 1] as const), other)
+  for (const row of written) expect(row).toBe(1)
+  Reflect.set(hidden, "0", 1, ...loadChange())
+  for (const row of hidden) expect(row).toBe(1)
+})
+
+test("a list that Reflect.defineProperty cannot fill", () => {
+  const frozen: number[] = []
+  const sealed: number[] = []
+  const closed: number[] = []
+  const inline: number[] = []
+  const spread: number[] = []
+  const reversed: number[] = []
+  const maybe: number[] = []
+  Object.freeze(frozen)
+  Reflect.defineProperty(frozen, "0", { value: 1 })
+  for (const row of frozen) expect(row).toBe(1)
+  Object.seal(sealed)
+  Reflect["defineProperty"](sealed, 0, { value: 1 })
+  for (const row of sealed) expect(row).toBe(1)
+  Reflect.preventExtensions(closed)
+  Reflect.defineProperty(closed, "0", { value: 1 })
+  for (const row of closed) expect(row).toBe(1)
+  Reflect.defineProperty(Object.freeze(inline), "0", { value: 1 })
+  for (const row of inline) expect(row).toBe(1)
+  Object.freeze(...([spread] as const))
+  Reflect.defineProperty(...([spread, "0", { value: 1 }] as const))
+  for (const row of spread) expect(row).toBe(1)
+  Object.freeze(reversed)
+  Reflect.defineProperty(reversed.reverse(), "0", { value: 1 })
+  for (const row of reversed) expect(row).toBe(1)
+  if (strict) Object.freeze(maybe)
+  Reflect.defineProperty(maybe, "0", { value: 1 })
+  for (const row of maybe) expect(row).toBe(1)
+})
+
+test("a list with a locked item that a Reflect call cannot change", () => {
+  const defined: (number | undefined)[] = []
+  const kept = [1]
+  Object.defineProperty(defined, "0", { value: undefined })
+  Reflect.defineProperty(defined, "0", { value: 1 })
+  expect(rows).toEqual([...defined])
+  for (const row of rows) expect(row).toBe(1)
+  Object.freeze(kept)
+  Reflect.deleteProperty(kept, "0")
+  expect(rows).not.toEqual([...kept])
+  for (const row of rows) expect(row).toBe(1)
+})

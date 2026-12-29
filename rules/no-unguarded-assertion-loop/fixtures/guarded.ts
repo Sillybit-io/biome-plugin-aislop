@@ -576,3 +576,50 @@ test("a list that Reflect.set fills", () => {
   expect(rows).toEqual([...kept])
   for (const row of rows) expect(row).toBe(1)
 })
+
+test("a list that a call with spread arguments leaves alone after the check", () => {
+  const loaded = load()
+  const other = load()
+  const change = ["extra", 0] as const
+  expect(loaded).toHaveLength(2)
+  Reflect.set({}, ...(["length", 0] as const), other)
+  Reflect.set(...([loaded, "length", 0, other] as const))
+  Reflect.set({}, ...(["extra", 0] as const), loaded)
+  Reflect.set({}, ...change, loaded)
+  Reflect.set(report, ...(["extra"] as const), loaded)
+  Object.assign(...([other, { length: 0 }] as const))
+  Array.prototype.splice.call(...([other, 0] as const))
+  for (const row of loaded) expect(row.total).toBe(3)
+})
+
+test("a list that a call with spread arguments fills", () => {
+  const plain: number[] = []
+  const received: number[] = []
+  const defined: number[] = []
+  Reflect.set(...([plain, "0", 1] as const))
+  for (const row of plain) expect(row).toBe(1)
+  Reflect.set({}, ...(["0", 1] as const), received)
+  for (const row of received) expect(row).toBe(1)
+  Reflect.defineProperty(defined, ...(["0", { value: 1 }] as const))
+  for (const row of defined) expect(row).toBe(1)
+})
+
+test("a list that Reflect.defineProperty fills", () => {
+  const plain: number[] = []
+  const later: number[] = []
+  const next: number[] = []
+  const thrown: number[] = []
+  const other: number[] = []
+  Object.freeze(other)
+  Reflect.defineProperty(plain, "0", { value: 1 })
+  for (const row of plain) expect(row).toBe(1)
+  Reflect.defineProperty(later, "0", { value: 1 })
+  Object.freeze(later)
+  for (const row of later) expect(row).toBe(1)
+  Reflect.defineProperty(next, "0", { value: undefined })
+  Reflect.defineProperty(next, "1", { value: 1 })
+  expect(rows).toEqual([...next])
+  for (const row of rows) expect(row).toBe(1)
+  Object.defineProperty(thrown, "0", { value: 1 })
+  for (const row of thrown) expect(row).toBe(1)
+})

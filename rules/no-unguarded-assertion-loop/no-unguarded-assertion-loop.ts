@@ -71,7 +71,7 @@ const reorderingMethods = new Set(["sort", "reverse", "fill", "copyWithin"])
 const borrowingMethods = new Set(["call", "apply"])
 const keyWriters = new Set(["Object.defineProperty", "Reflect.defineProperty", "Reflect.set"])
 const objectWriters = new Set(["Object.assign", "Object.defineProperties"])
-/** After these, `Reflect.set` can leave a key as it is, without an error. */
+/** After these, a `Reflect` call can leave a key as it is, without an error. */
 const lockingCalls = new Set([
   "Object.defineProperties",
   "Object.defineProperty",
@@ -159,8 +159,19 @@ type Place = {
 }
 /** The uses of a name in one earlier node, or without `node` all its uses in any order. */
 type Step = { node?: AnyJsAstNode; uses: AnyJsAstNode[]; place: Place }
-/** A call that writes keys of an object. It surely writes them only when `isSure` holds. */
-type KeyWrite = { call: JsCallExpression; isSure: boolean }
+/** An argument of a call at `index`, or further on when a spread stands before it. */
+type Argument = { call: JsCallExpression; args: readonly AnyJsAstNode[]; index: number }
+/** A call that writes keys of an object. */
+type KeyWrite = {
+  call: JsCallExpression
+  writer: string
+  /** The arguments from the first key or source on. */
+  others: readonly AnyJsAstNode[]
+  /** The objects that can make the write fail when one of their keys is locked. */
+  objects: readonly AnyJsAstNode[]
+  /** False when the call can write to another object instead. */
+  isOnObject: boolean
+}
 /** What an expression reads from an empty collection; `?.` skips the rest of its chain. */
 type EmptyRead = "list" | "missing" | "skipped" | "other"
 
@@ -204,11 +215,77 @@ function callOf(node: AnyJsAstNode): JsCallExpression | undefined {
   return parent?.kind === "JS_CALL_EXPRESSION" ? parent : undefined
 }
 
-/** The call that takes `node` as its argument at `index`. */
-function callOn(node: AnyJsAstNode, index = 0): JsCallExpression | undefined {
-  const call = node.parent?.parent?.parent
-  if (call?.kind !== "JS_CALL_EXPRESSION") return undefined
-  return call.arguments?.args[index]?.text === node.text ? call : undefined
+/** The spread of `node`, directly or through wrappers as in `...(list as const)`. */
+function spreadOf({ parent }: AnyJsAstNode): AnyJsAstNode | undefined {
+  if (isWrapper(parent)) return spreadOf(parent)
+  return parent?.kind === "JS_SPREAD" ? parent : undefined
+}
+
+/** The call that takes `node` as an argument, also from a list as in `call(...[node])`. */
+function argumentCall({ parent }: AnyJsAstNode): JsCallExpression | undefined {
+  const owner = parent?.parent
+  if (parent?.kind === "JS_ARRAY_ELEMENT_LIST") {
+    const spread = owner && spreadOf(owner)
+    return spread && argumentCall(spread)
+  }
+  const call = parent?.kind === "JS_CALL_ARGUMENT_LIST" ? owner?.parent : undefined
+  return call?.kind === "JS_CALL_EXPRESSION" ? call : undefined
+}
+
+function isSpread({ kind }: AnyJsAstNode): boolean {
+  return kind === "JS_SPREAD"
+}
+
+/** `nodes` with the items of each spread list in its place, when the source tells them. */
+function expandSpreads(
+  nodes: readonly AnyJsAstNode[],
+  model: SemanticModel,
+  seen: readonly string[] = [],
+): AnyJsAstNode[] {
+  return nodes.flatMap((node) => {
+    const list = node.kind === "JS_SPREAD" ? unwrap(node.argument) : undefined
+    const value = constantValue(list, model)
+    if (value?.kind !== "JS_ARRAY_EXPRESSION") return [node]
+    if (list?.kind !== "JS_IDENTIFIER_EXPRESSION" || list.name === undefined) {
+      return expandSpreads(value.elements, model, seen)
+    }
+    const { name } = list
+    const uses = model.binding(name)?.allReferences() ?? []
+    // A list that is only ever spread cannot have changed.
+    const isFixed = uses.every((use) => {
+      const { parent } = use.syntax()
+      return parent !== undefined && spreadOf(parent) !== undefined
+    })
+    if (!isFixed || seen.includes(name.text)) return [node]
+    return expandSpreads(value.elements, model, [...seen, name.text])
+  })
+}
+
+function readArguments(call: JsCallExpression, model: SemanticModel): AnyJsAstNode[] {
+  return expandSpreads(call.arguments?.args ?? [], model)
+}
+
+/** The argument at `index`, or the spread before it that hides which one that is. */
+function argumentAt(args: readonly AnyJsAstNode[], index: number): AnyJsAstNode | undefined {
+  return args.slice(0, index + 1).find(isSpread) ?? args[index]
+}
+
+/** The arguments that `node` can be. Nodes have no identity, so equal ones count together. */
+function argumentsOf(node: AnyJsAstNode, model: SemanticModel): Argument[] {
+  const call = argumentCall(node)
+  if (call === undefined) return []
+  const args = readArguments(call, model)
+  return args.flatMap(({ text }, index) => (text === node.text ? [{ call, args, index }] : []))
+}
+
+/** `node` as an argument that can be the first one, when each spread before it is empty. */
+function firstArgument(node: AnyJsAstNode, model: SemanticModel): Argument | undefined {
+  return argumentsOf(node, model).find(({ args, index }) => args.slice(0, index).every(isSpread))
+}
+
+/** The call that surely takes `node` as its first argument. */
+function callOn(node: AnyJsAstNode, model: SemanticModel): JsCallExpression | undefined {
+  return argumentsOf(node, model).find(({ index }) => index === 0)?.call
 }
 
 /** The method that a call borrows for its first argument, as in `list.splice.call(rows, 0)`. */
@@ -247,6 +324,7 @@ function originOf(
 
 /** True when `receiver` can be the same object as `target`, under another name or by a choice. */
 function canBeTarget(receiver: AnyJsAstNode, target: AnyJsAstNode, model: SemanticModel): boolean {
+  if (isSpread(receiver)) return true
   const origin = originOf(target, model)
   const path = originOf(receiver, model)
   if (path !== undefined && origin !== undefined && collectionKey(path) === collectionKey(origin)) {
@@ -263,16 +341,35 @@ function canBeTarget(receiver: AnyJsAstNode, target: AnyJsAstNode, model: Semant
   return value.descendants(nameUses).some((use) => roots.has(use.text))
 }
 
-/** True when a call can have locked a key of the object that `expression` names. */
-function isLocked(expression: AnyJsAstNode | undefined, model: SemanticModel): boolean {
-  const node = unwrap(expression)
-  if (node?.kind !== "JS_IDENTIFIER_EXPRESSION" || node.name === undefined) return false
-  const uses = model.binding(node.name)?.allReferences() ?? []
-  return uses.some((use) =>
-    sameObject(use.syntax(), model).some((object) => {
-      const call = callOn(object)
-      return call !== undefined && lockingCalls.has(globalName(call, model) ?? "")
-    }),
+/** True when the call on `object` can lock `key`, or each key when `key` is unknown. */
+function locksKey(object: AnyJsAstNode, key: string | undefined, place: Place): boolean {
+  const { model } = place
+  const call = firstArgument(object, model)?.call
+  if (call === undefined || !lockingCalls.has(globalName(call, model) ?? "")) return false
+  const write = writeOn(object, model)
+  if (write === undefined || key === undefined) return true
+  // A list with a locked length takes no new items.
+  return [key, "length"].some((name) => canWrite(write, name, place))
+}
+
+/** True when a call before `place`, other than `own`, can have locked `key` of `object`. */
+function isLocked(
+  object: AnyJsAstNode,
+  key: string | undefined,
+  own: JsCallExpression,
+  place: Place,
+): boolean {
+  const { model } = place
+  return [...object.descendants(nameUses)].some(
+    (name) =>
+      name.kind === "JS_REFERENCE_IDENTIFIER" &&
+      earlierSteps(name, place).some((step) =>
+        step.uses.some((use) =>
+          sameObject(use, model).some(
+            (other) => argumentCall(other)?.text !== own.text && locksKey(other, key, step.place),
+          ),
+        ),
+      ),
   )
 }
 
@@ -288,21 +385,37 @@ function passesValues(target: AnyJsAstNode | undefined, model: SemanticModel): b
 
 /** The write that a call makes on `node`. `Reflect.set` writes on its fourth argument, if any. */
 function writeOn(node: AnyJsAstNode, model: SemanticModel): KeyWrite | undefined {
-  const call = callOn(node) ?? callOn(node, 3)
+  const places = argumentsOf(node, model)
+  const [{ call, args } = {}] = places
   const writer = call && writerName(call, model)
-  if (call === undefined || writer === undefined) return undefined
-  const isTarget = callOn(node) !== undefined
-  if (writer !== "Reflect.set") return isTarget ? { call, isSure: true } : undefined
-  const args = call.arguments?.args ?? []
-  const [target, , , receiver] = args
-  if (target === undefined) return undefined
-  const isOpen = [target, receiver].every((object) => !isLocked(object, model))
-  if (!isTarget) return { call, isSure: isOpen && passesValues(target, model) }
-  if (args.some(({ kind }) => kind === "JS_SPREAD")) return { call, isSure: false }
-  if (receiver === undefined || unwrap(receiver)?.text === unwrap(target)?.text) {
-    return { call, isSure: isOpen }
+  if (call === undefined || args === undefined || writer === undefined) return undefined
+  const isSet = writer === "Reflect.set"
+  const first = isSet ? places.find(({ index }) => index === 0) : firstArgument(node, model)
+  if (first !== undefined) {
+    const others = args.slice(first.index + 1)
+    const receiver = isSet ? argumentAt(others, 2) : undefined
+    const isSame = receiver === undefined || unwrap(receiver)?.text === unwrap(node)?.text
+    if (isSame || canBeTarget(receiver, node, model)) {
+      return { call, writer, others, objects: [node], isOnObject: isSame && first.index === 0 }
+    }
   }
-  return canBeTarget(receiver, target, model) ? { call, isSure: false } : undefined
+  const target = argumentAt(args, 0)
+  const canReceive = places.some(({ index }) => {
+    const spreads = args.slice(0, index).filter(isSpread).length
+    return spreads === 0 ? index === 3 : index - spreads <= 3
+  })
+  if (!isSet || target === undefined || !canReceive) return undefined
+  // Behind a spread of the target, no key is known.
+  const others = isSpread(target) ? args : args.slice(1)
+  const isOnObject = !args.slice(0, 3).some(isSpread) && passesValues(target, model)
+  return { call, writer, others, objects: [target, node], isOnObject }
+}
+
+/** True when `write` surely runs on its object. A `Reflect` call can fail without an error. */
+function isSureWrite({ call, writer, others, objects, isOnObject }: KeyWrite, place: Place) {
+  if (!isOnObject || !writer.startsWith("Reflect.")) return isOnObject
+  const key = constantKey(argumentAt(others, 0), place.model)
+  return !objects.some((object) => isLocked(object, key, call, place))
 }
 
 /** Reads a key as `keyName` does, also one that a `const` holds. */
@@ -316,7 +429,7 @@ function sameObject(node: AnyJsAstNode, model: SemanticModel): AnyJsAstNode[] {
   if (parent?.kind === "JS_IDENTIFIER_EXPRESSION" || isWrapper(parent)) {
     return sameObject(parent, model)
   }
-  const call = isMember(parent) ? callOf(parent) : callOn(node)
+  const call = isMember(parent) ? callOf(parent) : callOn(node, model)
   if (call === undefined) return [node]
   const returnsIt = isMember(parent)
     ? reorderingMethods.has(constantKey(parent.member, model) ?? "")
@@ -470,12 +583,12 @@ function reorderItems(
 }
 
 /** The arguments of the borrowed method in `list.fill.call(rows, 0)` or `list.fill.apply(rows, [0])`. */
-function borrowedArguments(call: JsCallExpression): readonly AnyJsAstNode[] {
+function borrowedArguments(call: JsCallExpression, model: SemanticModel): readonly AnyJsAstNode[] {
   const borrow = unwrap(call.callee)
-  const [, ...others] = call.arguments?.args ?? []
+  const [, ...others] = readArguments(call, model)
   if (!isMember(borrow) || keyName(borrow.member) !== "apply") return others
   const list = unwrap(others[0])
-  return list?.kind === "JS_ARRAY_EXPRESSION" ? list.elements : []
+  return list?.kind === "JS_ARRAY_EXPRESSION" ? expandSpreads(list.elements, model) : []
 }
 
 /** The item that `Object.defineProperty` writes for this descriptor, such as `{ value: 1 }`. */
@@ -512,35 +625,36 @@ function changeItems(items: Items, object: AnyJsAstNode, place: Place): Items {
     const key = constantKey(parent.member, model)
     if (isDeleted(parent)) return changeKey(items, key, () => hole)
     const call = reorderingMethods.has(key ?? "") ? callOf(parent) : undefined
-    return call === undefined ? items : reorderItems(items, key, call.arguments?.args ?? [], place)
+    return call === undefined ? items : reorderItems(items, key, readArguments(call, model), place)
   }
-  const call = callOn(object)
+  const call = callOn(object, model)
   const method = call && borrowedMethod(call)
   if (call !== undefined && reorderingMethods.has(method ?? "")) {
-    return reorderItems(items, method, borrowedArguments(call), place)
+    return reorderItems(items, method, borrowedArguments(call, model), place)
   }
   if (call !== undefined && globalName(call, model) === "Reflect.deleteProperty") {
-    return changeKey(items, constantKey(call.arguments?.args[1], model), () => hole)
+    const key = constantKey(argumentAt(readArguments(call, model), 1), model)
+    const change = (now: Items) => changeKey(now, key, () => hole)
+    return isLocked(object, key, call, place) ? settleItems(items, [change]) : change(items)
   }
   const write = writeOn(object, model)
-  return write === undefined ? items : writeItems(items, write, place)
+  if (write === undefined) return items
+  const change = (now: Items) => writeItems(now, write, place)
+  return isSureWrite(write, place) ? change(items) : settleItems(items, [change])
 }
 
-/** The items after the call of `write` ran on their list. */
-function writeItems(items: Items, { call, isSure }: KeyWrite, place: Place): Items {
-  const { model } = place
-  const writer = writerName(call, model) ?? ""
-  const [, ...others] = call.arguments?.args ?? []
+/** The items after `write` ran on their list. */
+function writeItems(items: Items, write: KeyWrite, place: Place): Items {
+  const { writer, others } = write
   if (writer === "Object.assign") {
     return others.reduce((now, source) => copyKeys(now, source, place), items)
   }
   if (keyWriters.has(writer)) {
-    const isSet = writer === "Reflect.set"
-    const item = isSet ? readItem(others[1], place) : definedItem(others[1], place)
-    const change = (now: Items) => changeKey(now, constantKey(others[0], model), () => item)
-    return isSure ? change(items) : settleItems(items, [change])
+    const value = argumentAt(others, 1)
+    const item = writer === "Reflect.set" ? readItem(value, place) : definedItem(value, place)
+    return changeKey(items, constantKey(argumentAt(others, 0), place.model), () => item)
   }
-  return loseItems(items, (index) => canWrite(call, String(index), place))
+  return loseItems(items, (index) => canWrite(write, String(index), place))
 }
 
 function isDeleted({ parent }: AnyJsAstNode): boolean {
@@ -577,7 +691,7 @@ function isSureChange(use: AnyJsAstNode, node: AnyJsAstNode, model: SemanticMode
   const object = sameObject(use, model).at(-1) ?? use
   const { parent } = object
   if (isMember(parent) && isDeleted(parent)) return isWholeStatement(parent, node)
-  return isWholeStatement(callOn(object) ?? writeOn(object, model)?.call ?? object, node)
+  return isWholeStatement(argumentCall(object) ?? object, node)
 }
 
 function changeSteps(items: Items, steps: readonly Step[]): Items {
@@ -653,26 +767,25 @@ function objectKey(member: AnyJsObjectMember, model: SemanticModel): string | un
   return decodeKey(name.text.replace(/^(["'])(.*)\1$/s, "$2"))
 }
 
-/** True when a call such as `Object.assign(node, { key })` can write `key` on its first argument. */
-function canWrite(call: JsCallExpression, key: string, place: Place): boolean {
-  const { model } = place
-  const writer = writerName(call, model)
-  if (writer === undefined) return false
-  const [, ...others] = call.arguments?.args ?? []
-  if (keyWriters.has(writer)) return (constantKey(others[0], model) ?? key) === key
+/** True when a write such as `Object.assign(node, { key })` can write `key`. */
+function canWrite({ writer, others }: KeyWrite, key: string, place: Place): boolean {
+  if (keyWriters.has(writer)) {
+    return (constantKey(argumentAt(others, 0), place.model) ?? key) === key
+  }
   return others.some((other) => canHold(other, key, place))
 }
 
 /** True when `Reflect.deleteProperty(node, key)` can delete `key` from its first argument. */
-function canDelete(call: JsCallExpression, key: string, model: SemanticModel): boolean {
+function canDelete({ call, args, index }: Argument, key: string, model: SemanticModel): boolean {
   if (globalName(call, model) !== "Reflect.deleteProperty") return false
-  return (constantKey(call.arguments?.args[1], model) ?? key) === key
+  return (constantKey(argumentAt(args.slice(index + 1), 0), model) ?? key) === key
 }
 
 /** True when a call returns its first argument, as `Object.assign` and a borrowed `sort` do. */
 function returnsArgument(call: JsCallExpression, model: SemanticModel): boolean {
   if (reorderingMethods.has(borrowedMethod(call) ?? "")) return true
-  return writerName(call, model)?.startsWith("Object.") ?? false
+  const name = globalName(call, model) ?? ""
+  return name === "Object.assign" || (name.startsWith("Object.") && lockingCalls.has(name))
 }
 
 /** True when a write to `target` never runs, because its value is there already. */
@@ -702,15 +815,15 @@ function resizes(node: AnyJsAstNode | undefined, names: string[], place: Place):
   const isChangedBy = (method = "") =>
     (next === undefined && resizingMethods.has(method)) ||
     (isIndex && (resizingMethods.has(method) || reorderingMethods.has(method)))
-  if (parent.kind === "JS_CALL_ARGUMENT_LIST") {
+  if (argumentCall(node) !== undefined) {
     const write = writeOn(node, model)
-    if (write !== undefined && written.some((key) => canWrite(write.call, key, place))) return true
-    const call = callOn(node)
-    if (call === undefined) return false
+    if (write !== undefined && written.some((key) => canWrite(write, key, place))) return true
+    const first = firstArgument(node, model)
+    if (first === undefined) return false
     // The length of a list cannot be deleted, but the list itself can.
-    if (next !== undefined && canDelete(call, next, model)) return true
-    if (isChangedBy(borrowedMethod(call))) return true
-    return returnsArgument(call, model) && resizes(call, names, place)
+    if (next !== undefined && canDelete(first, next, model)) return true
+    if (isChangedBy(borrowedMethod(first.call))) return true
+    return returnsArgument(first.call, model) && resizes(first.call, names, place)
   }
   if (
     parent.kind === "JS_STATIC_MEMBER_ASSIGNMENT" ||
