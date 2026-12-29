@@ -35,18 +35,11 @@ export const strayMark = 1
 // Fixes the login redirect (SIL-57,
 // #412)
 export const ticket = 1
-// Formats a label.
-// @example
-// format(
+// @example format(
 //   T27)
 export const example = 1
-/**
- * Formats a label.
- *
- * @example
- * format(
- *   T27)
- */
+/** @example format(
+ *   T27) */
 export const jsDocExample = 1
 // The parentheses (all on
 // one line) end before T27 starts
