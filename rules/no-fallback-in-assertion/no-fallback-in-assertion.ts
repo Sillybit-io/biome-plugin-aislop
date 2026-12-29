@@ -21,6 +21,8 @@ const literalKinds = new Set([
 ])
 const comparisons = new Set(["===", "!==", "==", "!=", "<", "<=", ">", ">="])
 
+type Assertion = { fallback?: AnyJsAstNode }
+
 function isLiteral(node: AnyJsAstNode | undefined): boolean {
   return node !== undefined && literalKinds.has(node.kind)
 }
@@ -127,27 +129,36 @@ function isFixedExpectation(node: AnyJsAstNode, model: SemanticModel): boolean {
   return isFixedSelector(node.test, model)
 }
 
-function findFallback(node: AnyJsAstNode, model: SemanticModel): AnyJsAstNode | undefined {
-  if (node.kind === "JS_ARROW_FUNCTION_EXPRESSION" || node.kind === "JS_FUNCTION_EXPRESSION") {
-    return undefined
+/** Lists the assertions in `node`, each with the first fallback in its own arguments. */
+function readAssertions(
+  node: AnyJsAstNode,
+  model: SemanticModel,
+  open: Assertion[] = [],
+): Assertion[] {
+  const isCallback =
+    node.kind === "JS_ARROW_FUNCTION_EXPRESSION" || node.kind === "JS_FUNCTION_EXPRESSION"
+  const around = isCallback ? [] : open
+  if (isFallback(node) && !isFixedExpectation(node, model)) {
+    for (const assertion of around) assertion.fallback ??= node
   }
-  if (isFallback(node) && !isFixedExpectation(node, model)) return node
-  for (const child of node.children()) {
-    const found = findFallback(child, model)
-    if (found !== undefined) return found
-  }
-  return undefined
+  const own: Assertion[] = isAssertion(node) ? [{}] : []
+  const nested = node.children().flatMap((child) => {
+    const isArguments = child.kind === "JS_CALL_ARGUMENTS"
+    return readAssertions(child, model, isArguments ? [...around, ...own] : around)
+  })
+  return [...own, ...nested]
 }
 
 export const noFallbackInAssertion = defineRule({
   query: ast("JS_CALL_EXPRESSION", { semantic: true }),
   run(call, context) {
-    if (!isAssertion(call) || call.arguments === undefined) return
-    const fallback = findFallback(call.arguments, context.model)
-    // An assertion nested in the arguments reports its own fallback. Nodes have no identity, but
-    // two ancestors of one node are the same node when they sit at the same depth.
-    const owner = fallback?.ancestors().find(isAssertion)
-    if (fallback === undefined || owner?.ancestors().length !== call.ancestors().length) return
-    registerDiagnostic(fallback, "warning", message)
+    if (!isAssertion(call) || call.ancestors().some(isAssertion)) return
+    // Nested assertions can share a fallback. It is reported again only after another one.
+    let last: AnyJsAstNode | undefined
+    for (const { fallback } of readAssertions(call, context.model)) {
+      if (fallback === undefined || fallback === last) continue
+      registerDiagnostic(fallback, "warning", message)
+      last = fallback
+    }
   },
 })

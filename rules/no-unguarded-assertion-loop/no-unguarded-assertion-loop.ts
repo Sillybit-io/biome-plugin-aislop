@@ -4,8 +4,10 @@ import {
   type AnyJsIdentifierReference,
   ast,
   defineRule,
+  type JsComputedMemberExpression,
   type JsForOfStatement,
   type JsParenthesizedExpression,
+  type JsStaticMemberExpression,
   nodeKinds,
   registerDiagnostic,
   type SemanticModel,
@@ -14,7 +16,7 @@ import {
   type TsSatisfiesExpression,
 } from "@biomejs/runtime/plugin"
 import { functionScopeKinds } from "../shared/catch.ts"
-import { memberCall, memberName, propertyName } from "../shared/syntax.ts"
+import { memberCall, memberName, propertyName, staticText } from "../shared/syntax.ts"
 
 const message =
   "aislop/noUnguardedAssertionLoop: when this collection is empty, the loop skips its checks and the test still passes. Assert the exact number of items before the loop."
@@ -63,17 +65,20 @@ function unwrap(node: AnyJsAstNode | undefined): AnyJsAstNode | undefined {
   return isWrapper(node) ? unwrap(node.expression) : node
 }
 
+function isMember(
+  node: AnyJsAstNode | undefined,
+): node is JsStaticMemberExpression | JsComputedMemberExpression {
+  return (
+    node?.kind === "JS_STATIC_MEMBER_EXPRESSION" || node?.kind === "JS_COMPUTED_MEMBER_EXPRESSION"
+  )
+}
+
 function readCollection(expression: AnyJsAstNode | undefined): Collection | undefined {
   const node = unwrap(expression)
   if (node?.kind === "JS_IDENTIFIER_EXPRESSION") {
     return node.name === undefined ? undefined : { root: node.name, names: [] }
   }
-  if (
-    node?.kind !== "JS_STATIC_MEMBER_EXPRESSION" &&
-    node?.kind !== "JS_COMPUTED_MEMBER_EXPRESSION"
-  ) {
-    return undefined
-  }
+  if (!isMember(node)) return undefined
   const owner = readCollection(node.object)
   const name = propertyName(node)
   if (owner === undefined || name === undefined) return undefined
@@ -103,6 +108,18 @@ function readAssertion(node: AnyJsAstNode | undefined): Assertion | undefined {
   return { actual, modifiers, matcher, expected: node.arguments?.args ?? [] }
 }
 
+/** True when `node` is called, directly or through wrappers as in `(rows.pop)()`. */
+function isCalled(node: AnyJsAstNode): boolean {
+  const { parent } = node
+  return isWrapper(parent) ? isCalled(parent) : parent?.kind === "JS_CALL_EXPRESSION"
+}
+
+/** The key in `[key] = value`, or undefined when only a run can tell it. */
+function writtenKey(member: AnyJsAstNode | undefined): string | undefined {
+  if (member?.kind !== "JS_NUMBER_LITERAL_EXPRESSION") return staticText(member)
+  return String(Number(member.valueToken?.replaceAll("_", "")))
+}
+
 /** True when the use of a collection's root at `node` can change the size of `root.<names>`. */
 function resizes(node: AnyJsAstNode | undefined, names: string[]): boolean {
   if (node?.kind === "JS_IDENTIFIER_ASSIGNMENT") return true
@@ -112,14 +129,17 @@ function resizes(node: AnyJsAstNode | undefined, names: string[]): boolean {
     return resizes(parent, names)
   }
   const [next, ...rest] = names
-  if (parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") return true
+  if (parent.kind === "JS_COMPUTED_MEMBER_ASSIGNMENT") {
+    const written = next ?? "length"
+    return (writtenKey(parent.member) ?? written) === written
+  }
   if (parent.kind === "JS_STATIC_MEMBER_ASSIGNMENT") {
     return parent.member?.text === (next ?? "length")
   }
   const name = propertyName(parent)
   if (name === undefined) return false
   if (next !== undefined) return name === next && resizes(parent, rest)
-  return resizingMethods.has(name) && parent.parent?.kind === "JS_CALL_EXPRESSION"
+  return resizingMethods.has(name) && isCalled(parent)
 }
 
 // The scopes visible from one place form a single chain, so a name and a scope depth
@@ -178,8 +198,8 @@ function numberValue(expression: AnyJsAstNode | undefined, model: SemanticModel)
 
 function withoutMap(expression: AnyJsAstNode | undefined): AnyJsAstNode | undefined {
   const node = unwrap(expression)
-  if (node?.kind !== "JS_CALL_EXPRESSION" || memberName(node.callee) !== "map") return node
-  return node.callee?.kind === "JS_STATIC_MEMBER_EXPRESSION" ? node.callee.object : undefined
+  if (node?.kind !== "JS_CALL_EXPRESSION" || propertyName(node.callee) !== "map") return node
+  return isMember(node.callee) ? node.callee.object : undefined
 }
 
 function provesItems(assertion: Assertion, model: SemanticModel): boolean {
@@ -210,8 +230,8 @@ function provenCollection(statement: AnyJsAstNode, model: SemanticModel): Collec
   if (assertion === undefined) return undefined
   const actual = unwrap(assertion.actual)
   if (
-    actual?.kind === "JS_STATIC_MEMBER_EXPRESSION" &&
-    lengthNames.has(memberName(actual) ?? "") &&
+    isMember(actual) &&
+    lengthNames.has(propertyName(actual) ?? "") &&
     provesLength(assertion, model)
   ) {
     return readCollection(withoutMap(actual.object))
@@ -263,7 +283,9 @@ function checkStatements(statements: readonly AnyJsAstNode[], model: SemanticMod
       if (changesSize(statement, collection, model)) proven.delete(key)
     }
     const collection = provenCollection(statement, model)
-    if (collection !== undefined) proven.set(collectionKey(collection), collection)
+    if (collection !== undefined && !changesSize(statement, collection, model)) {
+      proven.set(collectionKey(collection), collection)
+    }
   }
 }
 

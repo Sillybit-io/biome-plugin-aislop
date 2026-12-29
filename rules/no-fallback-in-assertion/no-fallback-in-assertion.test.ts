@@ -29,10 +29,12 @@ test("noFallbackInAssertion reports a choice that no literal case slot is proven
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noFallbackInAssertion", line })))
 })
 
-test("noFallbackInAssertion reports the first fallback of a nested or chained assertion once", async () => {
+test("noFallbackInAssertion reports the first fallback of each nested or chained assertion, again only after another one", async () => {
   const findings = await lintFixture(rule, fixture("chained.ts"))
   const sorted = findings.toSorted((left, right) => left.line - right.line)
-  const lines = [8, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 26, 27]
+  const lines = [
+    8, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 26, 27, 28, 28, 28, 29, 29, 29, 30, 30, 30, 31, 31,
+  ]
   expect(sorted).toEqual(lines.map((line) => ({ rule: "noFallbackInAssertion", line })))
 })
 

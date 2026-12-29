@@ -121,7 +121,8 @@ function assertsRejection(statement: AnyJsAstNode | undefined, promise: string):
   if (subject?.kind !== "JS_CALL_EXPRESSION" || identifierName(subject.callee) !== "expect") {
     return false
   }
-  return identifierName(subject.arguments?.args[0]) === promise
+  const [actual] = subject.arguments?.args ?? []
+  return actual?.kind !== "JS_SPREAD" && identifierName(ungroup(actual)) === promise
 }
 
 // One statement list is one lexical scope, so a name declared and used directly in it is
@@ -134,9 +135,8 @@ function checkList(list: AnyJsAstNode, model: SemanticModel): void {
     const found = standaloneCatch(statement)
     if (found === undefined) continue
     const { call, promise, awaited } = found
-    const observed = awaited
-      ? assertsRejection(statements[index + 1], promise)
-      : returnsPromise(list, promise)
+    const observed =
+      returnsPromise(list, promise) || (awaited && assertsRejection(statements[index + 1], promise))
     if (!observed || !constants.has(promise)) registerDiagnostic(call, "warning", message)
   }
 }

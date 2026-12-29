@@ -36,3 +36,15 @@ test("the assertion may carry a message", async () => {
   await (original.catch)((() => (null)))
   await expect(original, "the load should fail").rejects.toBeInstanceOf(Error)
 })
+
+export async function returnsAfterWait() {
+  const original = loadName()
+  await original.catch(() => undefined)
+  return original
+}
+
+test("the subject may be grouped", async () => {
+  const original = loadName()
+  await original.catch(() => undefined)
+  await expect((original)).rejects.toThrow("no name")
+})

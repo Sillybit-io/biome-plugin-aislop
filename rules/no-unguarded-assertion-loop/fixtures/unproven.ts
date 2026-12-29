@@ -95,3 +95,32 @@ test("a const list that is empty or changes", () => {
   for (const row of none) expect(row.total).toBe(3)
   for (const row of some) expect(row.total).toBe(3)
 })
+
+test("a list changed through a grouped method", () => {
+  const loaded = load()
+  expect(loaded.length).toBe(2);
+  (loaded.splice)(0)
+  for (const row of loaded) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2);
+  ((report.items)["pop"]!)()
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("a list changed by the check itself", () => {
+  const loaded = load()
+  expect(loaded.length, String(loaded.splice(0))).toBe(1)
+  for (const row of loaded) expect(row.total).toBe(3)
+})
+
+test("a member or a size written with a bracket key", () => {
+  const key = strict ? "items" : "extra"
+  expect(report.items).toHaveLength(2)
+  report["items"] = []
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  report[key] = []
+  for (const row of report.items) expect(row.total).toBe(3)
+  expect(report.items).toHaveLength(2)
+  report.items["length"] = 0
+  for (const row of report.items) expect(row.total).toBe(3)
+})

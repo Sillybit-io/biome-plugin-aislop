@@ -79,3 +79,19 @@ test("a new check after a change", () => {
   expect(loaded).toHaveLength(1)
   for (const row of loaded) expect(row.total).toBe(3)
 })
+
+test("a size read with a bracket key", () => {
+  expect(rows["length"]).toBe(2)
+  for (const row of rows) expect(row.total).toBe(3)
+  expect(ids[`size`]).toBeGreaterThan(0)
+  for (const id of ids) expect(id).toMatch(/^r/)
+  expect(report.items["map"]((row) => row.id)["length"]).toBe(2)
+  for (const row of report.items) expect(row.total).toBe(3)
+})
+
+test("another key written after the check", () => {
+  expect(report.items).toHaveLength(2)
+  report["extra"] = []
+  report.items[0] = { id: "r3", total: 3 }
+  for (const row of report.items) expect(row.total).toBe(3)
+})

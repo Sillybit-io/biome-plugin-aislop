@@ -22,7 +22,9 @@ test("noUnguardedAssertionLoop ignores a loop after a check that its collection 
 })
 
 test("noUnguardedAssertionLoop reports a loop whose check proves nothing about its collection", async () => {
-  const lines = [13, 18, 22, 30, 37, 44, 47, 54, 57, 60, 69, 81, 88, 95, 96]
+  const lines = [
+    13, 18, 22, 30, 37, 44, 47, 54, 57, 60, 69, 81, 88, 95, 96, 103, 106, 112, 119, 122, 125,
+  ]
   expect(await lint("unproven.ts")).toEqual(loopsAt(lines))
 })
 

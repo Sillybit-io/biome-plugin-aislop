@@ -155,3 +155,16 @@ test("the promise is expected to resolve", async () => {
   await original.catch(() => undefined)
   await expect(original).resolves.toBe("name")
 })
+
+export async function waitsAndReturnsAnother() {
+  const original = loadName()
+  await original.catch(() => undefined)
+  return loadOther()
+}
+
+export async function waitsAndReturnsEarly() {
+  const original = loadName()
+  await original.catch(() => undefined)
+  if (ready) return "early"
+  return original
+}
